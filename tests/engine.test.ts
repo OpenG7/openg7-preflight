@@ -108,3 +108,21 @@ test('legacy preparation is unchanged and malformed editorial context is rejecte
   assert.deepEqual(missingInput(workflows[0]!, {}), ['title', 'description', 'benefits']);
   assert.deepEqual(invalidInput(workflows[0]!, { ...legacy, editorialContext: { ...editorialContext, commitmentVersion: 0 } }), ['editorialContext']);
 });
+
+test('LinkedIn preparation preserves source scope and never inherits another channel media permission', () => {
+  const context = { ...editorialContext, publicIdentity: { consent: true, displayName: 'Synthetic sponsor' }, missingInformation: [],
+    destinations: [...editorialContext.destinations, { destination: 'linkedin', obligationId: 'linkedin-synthetic', obligationVersion: 7, format: 'individual' }],
+    mediaReferences: [{ id: 'facebook-only', publicUseAllowed: true, destinations: ['facebook'] }, { id: 'linkedin-only', publicUseAllowed: true, destinations: ['linkedin'] }],
+  };
+  const draft = { ...editorialDraft, summary: 'x'.repeat(4000) };
+  const result = prepareEditorialProposal({ editorialContext: context }, draft, 9)!;
+  const linkedin = result.variants.find(variant => variant.destination === 'linkedin')!;
+  assert.equal(result.sourceVersion, 9);
+  assert.equal(result.state, 'ready_for_review');
+  assert.equal(linkedin.obligationVersion, 7);
+  assert.equal(linkedin.body.length, 2500);
+  assert.deepEqual(linkedin.mediaReferences.map(media => media.id), ['linkedin-only']);
+  assert.deepEqual(result.variants.find(variant => variant.destination === 'facebook')!.mediaReferences.map(media => media.id), ['facebook-only']);
+  assert.ok(result.variants.every(variant => variant.publicationAuthorized === false));
+  assert.equal(result.publicationAuthorized, false);
+});
