@@ -81,14 +81,24 @@ function tokenMappers(config, applications) {
   ];
 }
 
-/** Public representations contain no user grants, secrets, or Funding changes. */
-export function desiredSharedRealmClients(config) {
-  const base = { enabled: true, protocol: 'openid-connect', fullScopeAllowed: false, consentRequired: false,
+function sharedRealmClientBase(config) {
+  return { enabled: true, protocol: 'openid-connect', fullScopeAllowed: false, consentRequired: false,
     standardFlowEnabled: false, implicitFlowEnabled: false, directAccessGrantsEnabled: false,
     serviceAccountsEnabled: false, publicClient: false, bearerOnly: false,
     defaultClientScopes: [], optionalClientScopes: [], redirectUris: [], webOrigins: [], authenticationFlowBindingOverrides: {},
     attributes: { [marker]: managedBy, [tenantMarker]: config.tenantId, [applicationsMarker]: JSON.stringify([...config.applications].sort()),
       'oauth2.device.authorization.grant.enabled': 'false', 'oidc.ciba.grant.enabled': 'false' } };
+}
+function dedicatedServiceClient(config, clientId, name) {
+  const base = sharedRealmClientBase(config);
+  return { ...base, clientId, name, serviceAccountsEnabled: true, clientAuthenticatorType: 'client-secret',
+    attributes: { ...base.attributes, [applicationsMarker]: '["funding-platform"]', 'use.refresh.tokens': 'false' },
+    protocolMappers: tokenMappers(config, ['funding-platform']) };
+}
+
+/** Public representations contain no user grants, secrets, or Funding changes. */
+export function desiredSharedRealmClients(config) {
+  const base = sharedRealmClientBase(config);
   const clients = [
     { ...base, clientId: config.audience, name: 'Preflight API', bearerOnly: true, protocolMappers: [] },
     { ...base, clientId: config.consoleClientId, name: 'Preflight console', publicClient: true, standardFlowEnabled: true,
@@ -97,9 +107,7 @@ export function desiredSharedRealmClients(config) {
       attributes: { ...base.attributes, 'pkce.code.challenge.method': 'S256', 'use.refresh.tokens': 'false' },
       protocolMappers: [...tokenMappers(config, config.applications), mapper('amr', 'oidc-amr-mapper', { 'access.token.claim': 'true', 'id.token.claim': 'true' })] },
   ];
-  if (config.fundingService) clients.push({ ...base, clientId: config.fundingService.clientId, name: 'Funding to Preflight service',
-    serviceAccountsEnabled: true, clientAuthenticatorType: 'client-secret', attributes: { ...base.attributes, [applicationsMarker]: '["funding-platform"]', 'use.refresh.tokens': 'false' },
-    protocolMappers: tokenMappers(config, ['funding-platform']) });
+  if (config.fundingService) clients.push(dedicatedServiceClient(config, config.fundingService.clientId, 'Funding to Preflight service'));
   return clients;
 }
 
@@ -116,6 +124,61 @@ const pick = (value, expected) => Object.fromEntries(Object.entries(expected).ma
     key === 'consentRequired' && value?.[key] === undefined ? false : value?.[key],
 ]));
 const same = (actual, expected) => isDeepStrictEqual(pick(actual, expected), expected);
+
+/** Resolve an already provisioned, dedicated identity. GET only; never self-enrol a runner. */
+export async function resolveRepairRunnerSubject(input, { runnerClientId, adminToken, fetcher = fetch } = {}) {
+  secureTls();
+  const config = validateSharedRealmConfig(input);
+  if (!config.fundingService) fail('identity_runner_funding_client_required');
+  if (typeof runnerClientId !== 'string' || !identifier.test(runnerClientId) || [config.consoleClientId, config.audience, config.fundingService?.clientId, config.localPasswordSso?.fundingClientId].includes(runnerClientId)) fail('identity_runner_client_must_be_distinct');
+  if (!config.applications.includes('funding-platform')) fail('identity_runner_application_forbidden');
+  if (typeof adminToken !== 'string' || !adminToken.trim() || /[\s\0]/.test(adminToken)) fail('identity_admin_token_invalid');
+  const issuer = new URL(config.issuer);
+  const baseUrl = `${issuer.origin}/admin/realms/${encodeURIComponent(issuer.pathname.slice('/realms/'.length))}`;
+  const get = async resource => {
+    let response;
+    try { response = await fetcher(baseUrl + resource, { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(15000), headers: { authorization: `Bearer ${adminToken}`, accept: 'application/json' } }); }
+    catch { fail('identity_runner_read_unavailable'); }
+    if (!response.ok || !response.body) fail('identity_runner_read_rejected');
+    const reader = response.body.getReader(); const chunks = []; let bytes = 0;
+    try {
+      for (;;) {
+        const part = await reader.read(); if (part.done) break;
+        bytes += part.value.byteLength;
+        if (bytes > 262144) { await reader.cancel(); fail('identity_response_invalid'); }
+        chunks.push(Buffer.from(part.value));
+      }
+      return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    } catch { fail('identity_response_invalid'); }
+    finally { reader.releaseLock(); }
+  };
+  const client = async clientId => {
+    const matches = array(await get(`/clients?clientId=${encodeURIComponent(clientId)}&exact=true`)).filter(item => item.clientId === clientId);
+    if (matches.length !== 1 || !flowUuid.test(matches[0]?.id ?? '')) fail('identity_runner_client_missing_or_ambiguous');
+    const detail = await get(`/clients/${encodeURIComponent(matches[0].id)}`);
+    if (detail?.id !== matches[0].id || detail.clientId !== clientId) fail('identity_runner_client_mismatch');
+    return detail;
+  };
+  const realm = await get('');
+  if (realm?.realm !== issuer.pathname.slice('/realms/'.length) || realm.enabled !== true) fail('identity_realm_unavailable');
+  const api = await client(config.audience), runner = await client(runnerClientId);
+  const { protocolMappers, name, defaultClientScopes, optionalClientScopes, ...expected } = dedicatedServiceClient(config, runnerClientId, 'Preflight repair runner');
+  const apiExpected = desiredSharedRealmClients(config).find(item => item.clientId === config.audience);
+  const { name: apiName, protocolMappers: apiMappers, defaultClientScopes: apiDefaults, optionalClientScopes: apiOptional, ...apiSettings } = apiExpected;
+  if (!same(api, apiSettings) || !same(runner, expected)) fail('identity_runner_client_configuration_mismatch');
+  for (const kind of ['default', 'optional']) if (array(await get(`/clients/${runner.id}/${kind}-client-scopes`)).length) fail('identity_runner_unexpected_client_scope');
+  const mappers = array(await get(`/clients/${runner.id}/protocol-mappers/models`));
+  if (mappers.length !== protocolMappers.length || protocolMappers.some(expectedMapper => {
+    const matches = mappers.filter(item => item.name === expectedMapper.name);
+    return matches.length !== 1 || !same(matches[0], expectedMapper);
+  })) fail('identity_runner_claims_mismatch');
+  const account = await get(`/clients/${runner.id}/service-account-user`);
+  if (!flowUuid.test(account?.id ?? '') || account.enabled !== true || account.serviceAccountClientId !== runnerClientId || account.id === api.id || account.id === runner.id) fail('identity_runner_account_invalid');
+  const scope = array(await get(`/clients/${runner.id}/scope-mappings/clients/${api.id}/composite`));
+  const roles = array(await get(`/users/${account.id}/role-mappings/clients/${api.id}/composite`));
+  for (const list of [scope, roles]) if (list.length !== 1 || list[0].name !== serviceRole || list[0].composite !== false || list[0].clientRole !== true || list[0].containerId !== api.id || !flowUuid.test(list[0].id ?? '')) fail('identity_runner_roles_mismatch');
+  return { subject: account.id, clientId: runnerClientId, tenantId: config.tenantId, application: 'funding-platform' };
+}
 
 /**
  * Read-only plan by default. Apply makes bounded, independently repeatable Admin

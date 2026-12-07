@@ -3,6 +3,10 @@
 Preflight est un monolithe modulaire de préparation opérationnelle, avec processus
 HTTP et worker indépendants, une base PostgreSQL et une console Angular.
 Il prépare des propositions sans prendre l’autorité métier des applications sources.
+Le [pilote de réparation](connecting-applications.md#réparations-de-code-sous-autorisation-humaine)
+conserve un registre de dossiers et d’autorisations distinct des missions
+éditoriales. Un exécuteur séparé prépare du code dans une copie isolée; la revue
+ne fusionne ni ne déploie une correction et ne donne aucune autorité métier.
 
 Les responsabilités et contrats suivent les dépendances : applications → moteur
 et ports → contrats. Les contrôleurs ne définissent pas les workflows. La console

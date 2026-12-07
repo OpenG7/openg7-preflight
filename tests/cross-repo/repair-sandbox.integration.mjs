@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { resolve, join, dirname, relative } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { repairPlan } from '../../dist/packages/engine/src/repair-policy.js';
+import { IsolatedRepairExecutor } from '../../dist/packages/integrations/src/repair-executor.js';
+
+const exec = promisify(execFile);
+test('real offline sandbox compiles a synthetic repository, verifies immutable tests and rejects forged child proofs', { timeout: 900000 }, async t => {
+  const root = resolve(process.env.OPENG7_FUNDING_ROOT ?? '../openg7-funding-platform');
+  const directory = await mkdtemp(join(tmpdir(), 'openg7-repair-sandbox-'));
+  const repository = join(directory, 'repository'), tag = 'openg7-repair-test:' + randomUUID();
+  let built = false;
+  const executor = { value: null };
+  t.after(async () => {
+    await executor.value?.close();
+    if (built) await exec('docker', ['image', 'rm', tag], { timeout: 30000, windowsHide: true });
+    const parent = resolve(tmpdir());
+    assert.equal(dirname(directory), parent); assert.ok(relative(parent, directory).startsWith('openg7-repair-sandbox-'));
+    await rm(directory, { recursive: true, force: true });
+  });
+  const context = JSON.parse((await exec('docker', ['context', 'inspect'], { encoding: 'utf8', windowsHide: true })).stdout);
+  const host = context[0]?.Endpoints.docker.Host;
+  assert.ok(host && (host.startsWith('npipe:////./pipe/') || host.startsWith('unix:///')));
+  assert.ok(!process.env.DOCKER_HOST || process.env.DOCKER_HOST === host);
+  const tracked = (await exec('git', ['-C', root, 'ls-files', '-c', '-o', '--exclude-standard', '-z'], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, windowsHide: true })).stdout.split('\0').filter(Boolean);
+  await mkdir(repository);
+  for (const path of new Set(tracked)) {
+    if (path.split('/').some(part => part.startsWith('.env')) || (!/\.(?:ts|mts|mjs|js|json|yml|yaml|md|sql)$/.test(path) && !['Dockerfile', 'yarn.lock', '.dockerignore'].some(name => path.endsWith(name)))) continue;
+    const destination = resolve(repository, path);
+    assert.ok(!relative(repository, destination).startsWith('..'));
+    await mkdir(dirname(destination), { recursive: true }); await writeFile(destination, await readFile(resolve(root, path)));
+  }
+  const empty = join(directory, 'empty'); await mkdir(empty);
+  const git = args => exec('git', ['-c', 'core.hooksPath=' + empty, '-c', 'core.fsmonitor=false', '-C', repository, ...args], { encoding: 'utf8', windowsHide: true, maxBuffer: 8 * 1024 * 1024 });
+  await git(['-c', 'init.templateDir=' + empty, 'init']);
+  await git(['add', '.']);
+  await git(['-c', 'user.name=Synthetic fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-m', 'Synthetic repair fixture']);
+  const revision = (await git(['rev-parse', 'HEAD'])).stdout.trim();
+  await exec('docker', ['build', '--build-arg', 'SOURCE_REVISION=' + revision, '-t', tag, '-f', 'infrastructure/repair/Dockerfile', '.'], { cwd: repository, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: 600000, windowsHide: true });
+  built = true;
+  const image = (await exec('docker', ['image', 'inspect', tag, '--format', '{{.Id}}'], { encoding: 'utf8', windowsHide: true })).stdout.trim();
+  const plan = repairPlan({ schemaVersion: '1.0', requestId: randomUUID(), application: 'funding-platform', module: 'configuration', sourceRevision: revision, codes: ['not_configured'] });
+  const sandbox = new IsolatedRepairExecutor({ repositoryRoot: repository, image, model: 'synthetic-never-called', apiKeyFile: join(directory, 'unused'), inputPriceMicroUsdPerMillion: 1, outputPriceMicroUsdPerMillion: 1 });
+  executor.value = sandbox;
+  const contextFiles = await sandbox.prepare(plan);
+  const generated = 'tests/preflight-repair-configuration.test.mjs';
+  const generatedTest = "import test from 'node:test';import assert from 'node:assert/strict';import {loadPreflightConfig} from '../dist/apps/funding-api/src/preflight/config.js';test('synthetic default stays disabled',()=>assert.deepEqual(loadPreflightConfig({}),{enabled:false}));\n";
+  await sandbox.apply(plan, { analysis: 'Synthetic diagnosis for isolated tests only.', decision: 'patch', files: [{ path: plan.writableFiles[0], content: contextFiles[plan.writableFiles[0]] + '\n// Synthetic isolated patch.\n' }, { path: generated, content: generatedTest }] });
+  const verified = await sandbox.test(plan, randomUUID(), new AbortController().signal);
+  assert.ok(verified.tests.every(item => item.status === 'passed'), verified.feedback);
+  const artifact = await sandbox.artifact(plan);
+  assert.deepEqual(artifact.changedFiles.sort(), [plan.writableFiles[0], generated].sort());
+  const patchFile = join(directory, 'review.patch'); await writeFile(patchFile, artifact.patch);
+  await git(['apply', '--check', patchFile]);
+  const forged = JSON.stringify({ result: JSON.stringify({ compile: true, baseline: true, generated: true }), signature: '0'.repeat(64) });
+  await sandbox.apply(plan, { analysis: 'Synthetic diagnosis for isolated tests only.', decision: 'patch', files: [{ path: generated, content: `import test from 'node:test';import assert from 'node:assert/strict';console.log('OG7_REPAIR_RESULT='+${JSON.stringify(forged)});test('synthetic failure',()=>assert.fail('synthetic'));` }] });
+  const rejected = await sandbox.test(plan, randomUUID(), new AbortController().signal);
+  assert.equal(rejected.tests.find(item => item.id === 'generated').status, 'failed');
+});

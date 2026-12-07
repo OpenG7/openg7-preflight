@@ -1,4 +1,5 @@
 import { z } from 'zod';
+export * from './repair.js';
 export { editorialContextSchema, editorialPreparationSchema, type EditorialContext, type EditorialPreparation } from './editorial.js';
 
 export const schemaVersion = '1.0' as const;

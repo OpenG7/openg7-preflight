@@ -6,18 +6,19 @@ import { BriefingComponent } from './features/briefing/briefing.component';
 import { MissionsComponent } from './features/missions/missions.component';
 import { ReviewComponent } from './features/review/review.component';
 import { SettingsComponent } from './features/settings/settings.component';
+import { RepairsComponent } from './features/repairs/repairs.component';
 import { BrowserOidcClient, type BrowserOidcConfig } from './core/oidc-client';
 
-type View = 'briefing' | 'missions' | 'reviews' | 'supervision' | 'integrations' | 'policies';
+type View = 'briefing' | 'missions' | 'reviews' | 'supervision' | 'integrations' | 'policies' | 'repairs';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [FormsModule, BriefingComponent, MissionsComponent, ReviewComponent, SettingsComponent],
+  imports: [FormsModule, BriefingComponent, MissionsComponent, ReviewComponent, SettingsComponent, RepairsComponent],
   templateUrl: './app.component.html',
 })
 export class AppComponent {
   readonly api = inject(ApiService);
-  readonly active = signal<View>('briefing');
+  readonly active = signal<View>(typeof location !== 'undefined' && location.hash === '#repairs' ? 'repairs' : 'briefing');
   readonly authOpen = signal(false);
   readonly authError = signal('');
   readonly authBusy = signal(false);
@@ -26,6 +27,7 @@ export class AppComponent {
   readonly ssoAvailable=signal(false);
   private oidc?:BrowserOidcClient;
   readonly nav: {id: View; title: string; icon: string}[] = [
+    {id: 'repairs', title: 'Réparations', icon: '⚒'},
     {id: 'briefing', title: 'Briefing de relève', icon: '◈'},
     {id: 'missions', title: 'Missions', icon: '▤'},
     {id: 'reviews', title: 'Propositions & lots', icon: '◇'},

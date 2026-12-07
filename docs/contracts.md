@@ -1,6 +1,9 @@
 # Contrats versionnés
 
 Source de vérité : [packages/contracts](../packages/contracts/src/index.ts).
+Le protocole de réparation isolée est défini dans
+[repair.ts](../packages/contracts/src/repair.ts). Il possède un dossier, un plan
+borné et des reçus distincts des missions de préparation éditoriale.
 Enveloppes strictes `schemaVersion: "1.0"`; versions inconnues et champs inattendus
 sont refusés. Les versions source sont des entiers positifs.
 
@@ -52,7 +55,7 @@ contexte et le workflow Social restent compatibles.
 
 Le contexte identifie l’engagement, sa version, l’empreinte SHA-256 du snapshot,
 le consentement et le nom public autorisé, les faits source nécessaires, les
-informations manquantes et les obligations exactes Web/Facebook. Un nom public
+informations manquantes et les obligations exactes Web/Facebook/LinkedIn. Un nom public
 sans consentement est refusé. Les coordonnées administratives privées inutiles
 ne font pas partie du matériau envoyé au fournisseur. Une absence de consentement
 ou d’identité produit une préparation partielle, sans texte public nominatif.
@@ -62,6 +65,11 @@ des `variants` par obligation et destination. Son état est `partial` ou
 `ready_for_review`; `publicationAuthorized` reste toujours `false`. Les adaptations
 sont déterministes à partir du même brouillon validé, sans appel IA supplémentaire.
 La provenance fournisseur/modèle/simulation reste celle du résultat référencé.
+
+Les variantes Facebook et LinkedIn sont bornées à 2 500 caractères, conformément
+au contrat de préparation Funding. Les droits des médias sont explicites pour
+chaque destination : une autorisation Facebook ou Web n’autorise pas LinkedIn.
+L’ajout de LinkedIn est additif dans le schéma v1; il ne confère aucun droit de diffusion.
 
 Les versions internes du contenu commun et des déclinaisons commencent à 1 dans
 chaque proposition. Elles ne remplacent ni la révision source monotone, ni la

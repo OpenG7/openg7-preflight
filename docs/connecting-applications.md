@@ -1,5 +1,116 @@
 # Connecter une application
 
+## Réparations de code sous autorisation humaine
+
+Le pilote Funding utilise `POST /api/repair-cases` avec le protocole `1.0`, une
+révision Git exacte, un module et des codes techniques limités. Il ne transmet
+ni secret, ni donnée de contribution. Les hypothèses produisent un plan à
+autoriser, pas une cause déclarée certaine. Une observation répétée du même
+incident retrouve le même dossier. Le registre persistant utilise la migration
+additive [003](../migrations/003_repair_cases.sql), qui n’est pas appliquée par
+la consultation de la console.
+
+`PREFLIGHT_REPAIR_ENABLED=false` est le défaut. Pour préparer l’usage, configurer
+un sujet technique dédié dans `PREFLIGHT_REPAIR_RUNNER_SUBJECT`; il doit porter
+exclusivement `service_integration` et les droits du tenant/application concernés.
+Le client technique Funding peut signaler un incident, mais ne peut pas autoriser
+son exécution. Un administrateur humain Preflight relit le plan et confirme sa
+version et son empreinte dans **Réparations** (`#repairs`).
+
+L’identifiant du runner peut être préparé automatiquement depuis le compte
+Keycloak déjà provisionné, avec la commande suivante dans le dépôt Preflight :
+
+```sh
+npm run repair:identity:prepare -- --config <shared-realm-prive.json> --admin-token-file <jeton-admin-prive> --runner-client-id <client-dedie>
+```
+
+Le JSON reprend le contrat de `identity:realm` : `issuer`, `consoleClientId`,
+`audience`, `redirectUri`, `tenantId`, `applications` et `fundingService`
+(`clientId`, `secretFile`). Le client Funding doit être déclaré pour vérifier
+que le runner est distinct; son fichier secret n’est jamais lu par cette commande.
+Le fichier de configuration et celui du jeton doivent être réguliers et protégés
+(permissions Unix `0600`, ACL privée sous Windows). Utiliser un jeton
+d’administration court avec les seuls accès de lecture Keycloak nécessaires.
+Seuls des GET HTTPS sont effectués : compte actif, client dédié, mappers publics,
+tenant/application, absence de scopes additionnels et rôle effectif unique
+`service_integration` pour l’API. Les clients doivent respecter le profil géré
+OpenG7 déjà utilisé par `identity:realm`; aucun compte ni droit n’est créé ou corrigé.
+Un compte manquant exige un provisionnement distinct, puis une nouvelle lecture.
+
+La commande génère `.env.repair-runner.local`, ignoré par Git, contenant uniquement
+`PREFLIGHT_REPAIR_RUNNER_SUBJECT`. Relancer est sans effet si l’identité est identique;
+un autre identifiant exige une revue et le retrait explicite de l’ancien fichier.
+Une configuration manuelle n’est pas écrasée. Ajouter `--check` à la commande
+pour vérifier sans écrire. Ajouter `--env-file .env.repair-runner.local` après
+les autres fichiers d’environnement de la commande Compose Preflight choisie.
+Le fichier ne prend effet qu’à une recréation ultérieure autorisée de l’API.
+Il n’active pas le pilote, ne lance pas le runner et ne contient aucun jeton.
+
+Les routes `/repair-cases/:id/commands`, `/run`, `/result` et `/receipts/:requestId`
+séparent décision humaine, prise en charge technique, preuves et réconciliation.
+`/progress` conserve les étapes de copie, les diffs intermédiaires et les tests,
+avec version et reçu, avant le résultat final. Une interruption ne les efface pas;
+ils restent historiques et ne deviennent pas une correction acceptée.
+Les mutations sont versionnées, idempotentes et auditées dans la même transaction.
+L’autorisation expire après quinze minutes; une seule exécution possède le bail.
+Les réservations de coût et le nombre d’appels sont persistés avant l’inférence,
+sans recrédit automatique après une réponse perdue. Le plafond est de deux
+tentatives, deux appels IA et un USD estimé par dossier selon les tarifs configurés;
+ces prix doivent être qualifiés pour le modèle choisi et ne sont pas une facture.
+Un arrêt en cours exige l’accusé de l’exécuteur avant d’être affiché comme confirmé.
+
+L’exécuteur [repair-runner.ts](../scripts/repair-runner.ts) se lance séparément,
+jamais dans l’API ou le worker éditorial : `npm run build:server`, puis
+`npm run repair:runner -- --config <fichier-prive.json> --watch`. Sans `--watch`,
+il traite au plus un dossier autorisé. Le fichier privé contient `apiUrl` HTTPS,
+`accessTokenFile` (jeton court du sujet dédié), `journalDirectory` hors du dépôt,
+`repositoryRoot`, `image` sous forme `sha256:…`, `model`, `apiKeyFile`,
+`inputPriceMicroUsdPerMillion` et `outputPriceMicroUsdPerMillion`. Aucune valeur
+secrète n’est placée dans ce fichier ou dans les dossiers. Le runner relit les
+fichiers de credentials protégés et ne les copie pas dans le bac de tests.
+
+L’image de tests est construite séparément depuis une révision propre de Funding
+avec `infrastructure/repair/Dockerfile` et `--build-arg SOURCE_REVISION=<sha>`.
+Son digest revu et son label de révision doivent correspondre au plan. Le runner
+refuse un dépôt avec changements suivis ou une révision différente; il copie
+uniquement les fichiers de code suivis, sans `.git`, `.env` ni fichiers ignorés.
+Seul le contexte borné du catalogue est envoyé au modèle, sans outil shell.
+Les changements sont appliqués à une copie temporaire et limités aux chemins
+du plan. Les tests tournent sans réseau ni socket Docker, sur source montée en
+lecture seule, avec un CPU, 2 Gio de mémoire, PID/temps bornés et stockage temporaire borné.
+Le parent de confiance exécute compilation, tests existants puis tests ajoutés;
+les processus de test utilisent UID 1000. Les preuves sont authentifiées avec
+une clé éphémère conservée uniquement par ce parent, distinct des tests.
+
+Le runner mesure d’abord les tests existants avant tout appel au modèle, puis
+propose au plus deux corrections et préserve les réservations en cas
+d’échec. Aucun commit, push, PR, fusion, migration, redémarrage, modification de
+secret ou déploiement n’est exécuté. Le résultat privé contient diff, fichiers,
+tests, explication, modèle et digest de l’image, avec provenance simulée/réelle.
+Les étapes intermédiaires conservent aussi leur explication et leurs preuves.
+Accepter sa revue clôt le dossier sans appliquer
+le code. Une modification du dépôt source avant la remise invalide la proposition.
+Après réponse perdue, le journal local conserve la requête de résultat; utiliser
+`--reconcile <caseId>` pour rechercher le reçu, sans relancer le modèle ou les tests.
+Un bail expiré ou un arrêt non confirmé ne doit jamais provoquer une nouvelle
+exécution automatique. L’interruption des appels/test en cours est coopérative;
+le runner vérifie l’arrêt du conteneur avant de confirmer son propre arrêt.
+
+Validation : `npm test` inclut contrats, transitions, budgets, refus HTTP et runner
+simulé. `npm run test:repair:ui` utilise le Web compilé et des API interceptées;
+il ne démarre ni API métier ni worker. `npm run test:repair:integration` utilise
+une base PostgreSQL Docker fraîche via le harness de Funding (`OPENG7_FUNDING_ROOT`
+optionnel), des JWT signés locaux, le vrai client Funding et un exécuteur simulé.
+Les migrations de cette recette ne touchent que cette base jetable.
+`npm run test:repair:sandbox` construit une image sur un dépôt Git synthétique,
+exécute réellement compilation et tests dans Docker sans réseau, vérifie le diff
+applicable et refuse une fausse preuve émise par un test. Cette recette utilise
+un correctif déterministe et aucun appel IA. Elle ne qualifie ni une inférence
+payante, ni les identités et images de l’environnement à mettre en service;
+ces vérifications restent des étapes explicites.
+
+## Raccordements de préparation
+
 1. Convenir d’un contrat de mission v1 et de la correspondance objet/version source.
    Les entrées Funding/Social initiales sont synthétiques, pas leurs API existantes.
 2. Provisionner une identité de service avec un tenant et les seules applications

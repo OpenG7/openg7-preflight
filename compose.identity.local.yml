@@ -36,6 +36,8 @@ services:
       HOST: 0.0.0.0
       PORT: 3000
       AUTH_MODE: jwt
+      PREFLIGHT_REPAIR_ENABLED: ${PREFLIGHT_REPAIR_ENABLED:-false}
+      PREFLIGHT_REPAIR_RUNNER_SUBJECT: ${PREFLIGHT_REPAIR_RUNNER_SUBJECT:-}
       # Explicit localhost-only password profile; production still requires MFA.
       OIDC_REQUIRE_MFA: "false"
       OIDC_REQUIRE_PASSWORD: "true"
