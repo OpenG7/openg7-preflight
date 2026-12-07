@@ -47,6 +47,7 @@
     <main id="main-content" tabindex="-1">
       @if (api.session()) {
         @switch (active()) {
+          @case ('repairs') { <app-repairs/> }
           @case ('briefing') { <app-briefing (openMissions)="active.set('missions')" (openReviews)="active.set('reviews')"/> }
           @case ('missions') { <app-missions/> }
           @case ('reviews') { <app-review/> }

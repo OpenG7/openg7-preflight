@@ -69,6 +69,8 @@ services:
       HOST: 0.0.0.0
       PORT: 3000
       AUTH_MODE: jwt
+      PREFLIGHT_REPAIR_ENABLED: ${PREFLIGHT_REPAIR_ENABLED:-false}
+      PREFLIGHT_REPAIR_RUNNER_SUBJECT: ${PREFLIGHT_REPAIR_RUNNER_SUBJECT:-}
       OIDC_REQUIRE_MFA: "true"
       DATABASE_URL_FILE: /run/secrets/database_url
       OIDC_ISSUER: ${OIDC_ISSUER:?Set the HTTPS OIDC issuer}

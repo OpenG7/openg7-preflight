@@ -5,3 +5,6 @@ export type { WorkerOptions } from './worker.js';
 export { workflows, registerWorkflow, resolveWorkflow, planWorkflow, validatePlan, missingInput, invalidInput, assertTransition, allowedTransitions } from './workflows.js';
 export type { WorkflowDefinition, TaskDefinition } from './workflows.js';
 export { startWorkerHeartbeat } from './heartbeat.js';
+export { RepairService } from './repair-service.js';
+export { executeRepairCase } from './repair-runner.js';
+export type { RepairRunnerTransport } from './repair-runner.js';

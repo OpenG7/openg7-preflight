@@ -33,7 +33,7 @@ test('PostgreSQL durable engine: complete workflows, tenants, versions, batching
   const service=new PreflightService(pool);
   const boss=new PgBoss({connectionString:url,schema:bossSchema,monitorIntervalSeconds:1});
   try{
-    assert.deepEqual(await runMigrations(pool),['001_preflight.sql','002_batch_selection_history.sql']);assert.deepEqual(await runMigrations(pool),[]);
+    assert.deepEqual(await runMigrations(pool),['001_preflight.sql','002_batch_selection_history.sql','003_repair_cases.sql']);assert.deepEqual(await runMigrations(pool),[]);
     await t.test('submission is persistent, transactional and idempotent even under concurrent reception',async()=>{
       const mission=input();const [a,b]=await Promise.all([service.submit(mission,scope),service.submit(mission,scope)]);
       assert.equal(a.mission.id,b.mission.id);assert.equal(Number(a.duplicate)+Number(b.duplicate),1);

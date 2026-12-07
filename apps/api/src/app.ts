@@ -4,7 +4,7 @@ import rateLimit from '@fastify/rate-limit';
 import type { JWTVerifyGetKey } from 'jose';
 import { z, ZodError } from 'zod';
 import { missionInputSchema, sourceEventSchema, missionStates, type AccessContext } from '../../../packages/contracts/src/index.js';
-import type { PreflightService } from '../../../packages/engine/src/index.js';
+import type { PreflightService, RepairService } from '../../../packages/engine/src/index.js';
 import { ecosystemConnections } from '../../../packages/integrations/src/index.js';
 import { createAuthenticator, developmentWebOrigin, HttpError, requireRole, type ApiConfig } from './auth.js';
 
@@ -25,6 +25,7 @@ const readRoles = ['viewer', 'operator', 'administrator', 'service_integration']
 const operateRoles = ['operator', 'administrator'] as const;
 const submitRoles = ['operator', 'administrator', 'service_integration'] as const;
 export interface AppOptions {
+  repairs?: RepairService;
   service: PreflightService; config: ApiConfig; health: () => Promise<unknown>; logger?: boolean; jwtKey?: JWTVerifyGetKey;
 }
 
@@ -78,6 +79,23 @@ export async function createApp(options: AppOptions) {
     const missionId = (request: FastifyRequest) => z.object({ id: idSchema }).parse(request.params).id;
     const batchId = (request: FastifyRequest) => z.object({ id: proposalIdSchema }).parse(request.params).id;
     api.get('/session', async request => ({ ...scopeFor(request), authMode: options.config.authMode }));
+    api.get('/repair-cases/capability', async request => {
+      scopeFor(request);
+      return { enabled: Boolean(options.repairs), execution: 'separate_isolated_runner', automaticMerge: false };
+    });
+    const repairs = () => { if (!options.repairs) throw new HttpError(503, 'repair_unavailable'); return options.repairs; };
+    api.get('/repair-cases', async request => { const query = z.object({state: z.literal('authorized').optional()}).strict().parse(request.query); return repairs().list(scopeFor(request), query.state); });
+    api.get('/repair-cases/:id', async request => repairs().read(z.uuid().parse((request.params as {id: string}).id), scopeFor(request)));
+    api.get('/repair-cases/observation-receipts/:requestId', async request => repairs().observationReceipt(z.uuid().parse((request.params as {requestId: string}).requestId), scopeFor(request)));
+    api.get('/repair-cases/:id/receipts/:requestId', async request => {
+      const params = z.object({ id: z.uuid(), requestId: z.uuid() }).parse(request.params);
+      return repairs().receipt(params.id, params.requestId, scopeFor(request));
+    });
+    api.post('/repair-cases', async request => repairs().observe(request.body, scopeFor(request, submitRoles)));
+    api.post('/repair-cases/:id/commands', async request => repairs().command(z.uuid().parse((request.params as {id: string}).id), request.body, scopeFor(request, ['administrator'])));
+    api.post('/repair-cases/:id/run', async request => repairs().run(z.uuid().parse((request.params as {id: string}).id), request.body, scopeFor(request, ['service_integration'])));
+    api.post('/repair-cases/:id/result', async request => repairs().complete(z.uuid().parse((request.params as {id: string}).id), request.body, scopeFor(request, ['service_integration'])));
+    api.post('/repair-cases/:id/progress', async request => repairs().progress(z.uuid().parse((request.params as {id: string}).id), request.body, scopeFor(request, ['service_integration'])));
     api.get('/missions', async request => service.list(scopeFor(request), querySchema.parse(request.query)));
     api.post('/missions', async (request, reply) => {
       const result = await service.submit(missionInputSchema.parse(request.body), scopeFor(request, submitRoles));

@@ -1,5 +1,6 @@
 import type { AccessContext, MissionInput } from '../../contracts/src/index.js';
 import type { AiProvider } from '../../ai/src/index.js';
+export { IsolatedRepairExecutor } from './repair-executor.js';
 
 /** Public extension points. No presumed API path or invented ecosystem contract. */
 export interface SourceApplicationAdapter {
