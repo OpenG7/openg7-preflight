@@ -71,17 +71,21 @@ test('editorial result contracts never accept publication authority or completed
   assert.equal(editorialPreparationSchema.safeParse({ ...preparation, variants: [{ ...preparation.variants[0], delivered: true }] }).success, false);
 });
 
-test('Funding LinkedIn context is accepted with explicit media rights and a bounded preparation-only result', () => {
-  const destination = { destination: 'linkedin', obligationId: 'linkedin-synthetic', obligationVersion: 1, format: 'individual' };
-  const linkedin = { ...context, destinations: [...context.destinations, destination], mediaReferences: [{ id: 'linkedin-media', publicUseAllowed: true, destinations: ['linkedin'] }] };
-  assert.equal(editorialContextSchema.safeParse(linkedin).success, true);
-  const result = {
-    schemaVersion: '1.0', sourceVersion: 1, sourceCommitmentId: context.sourceCommitmentId, sourceSnapshotDigest: context.sourceSnapshotDigest,
-    commitmentVersion: 2, state: 'partial', publicationAuthorized: false,
-    common: { version: 1, title: 'Synthetic', presentation: '', recognition: '', sourceFacts: [], mediaReferences: [], missingInformation: ['public_name_consent'] },
-    variants: [{ ...destination, version: 1, title: 'Synthetic', body: 'x'.repeat(2500), summary: '', mediaReferences: [], publicationAuthorized: false }],
-  };
-  assert.equal(editorialPreparationSchema.safeParse(result).success, true);
-  assert.equal(editorialPreparationSchema.safeParse({ ...result, variants: [{ ...result.variants[0], body: 'x'.repeat(2501) }] }).success, false);
-  assert.equal(editorialPreparationSchema.safeParse({ ...result, variants: [{ ...result.variants[0], publicationAuthorized: true }] }).success, false);
+test('LinkedIn individual and collective contracts enforce Funding limits and deny publication authority', () => {
+  for (const format of ['individual', 'collective']) {
+    const destination = { destination: 'linkedin', obligationId: 'linkedin-obligation', obligationVersion: 5, format };
+    assert.equal(editorialContextSchema.safeParse({ ...context, destinations: [destination], mediaReferences: [
+      { id: 'shared-media', publicUseAllowed: true, destinations: ['website', 'facebook', 'linkedin'] },
+    ] }).success, true);
+    const variant = { ...destination, version: 1, title: 'Public draft', body: 'S'.repeat(2500), summary: '', mediaReferences: [], publicationAuthorized: false };
+    const preparation = {
+      schemaVersion: '1.0', sourceVersion: 7, sourceCommitmentId: context.sourceCommitmentId,
+      sourceSnapshotDigest: context.sourceSnapshotDigest, commitmentVersion: 2, state: 'ready_for_review', publicationAuthorized: false,
+      common: { version: 1, title: 'Public draft', presentation: '', recognition: '', sourceFacts: [], mediaReferences: [], missingInformation: [] },
+      variants: [variant],
+    };
+    assert.equal(editorialPreparationSchema.safeParse(preparation).success, true);
+    assert.equal(editorialPreparationSchema.safeParse({ ...preparation, variants: [{ ...variant, body: 'S'.repeat(2501) }] }).success, false);
+    assert.equal(editorialPreparationSchema.safeParse({ ...preparation, variants: [{ ...variant, publicationAuthorized: true }] }).success, false);
+  }
 });

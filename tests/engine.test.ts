@@ -45,6 +45,33 @@ const editorialContext = {
 };
 const editorialDraft = { title: 'Organisation synthétique', body: 'Présentation longue proposée.', summary: 'Reconnaissance proposée.', warnings: [] };
 
+test('Funding five-obligation preparation includes LinkedIn with bounded text and destination-specific media', () => {
+  const destinations = [
+    { destination: 'website', format: 'individual' },
+    { destination: 'facebook', format: 'individual' },
+    { destination: 'facebook', format: 'collective' },
+    { destination: 'linkedin', format: 'individual' },
+    { destination: 'linkedin', format: 'collective' },
+  ].map((value, index) => ({ ...value, obligationId: `obligation-${index}`, obligationVersion: index + 1 }));
+  const input = { editorialContext: {
+    ...editorialContext, destinations, publicIdentity: { consent: true, displayName: 'Public organization' }, missingInformation: [],
+    mediaReferences: [
+      { id: 'linkedin-only', publicUseAllowed: true, destinations: ['linkedin'] },
+      { id: 'shared', publicUseAllowed: true, destinations: ['website', 'facebook', 'linkedin'] },
+    ],
+  } };
+  assert.deepEqual(invalidInput(workflows[0]!, input), []);
+  const proposal = prepareEditorialProposal(input, { ...editorialDraft, summary: 'S'.repeat(4000) }, 7)!;
+  assert.equal(proposal.state, 'ready_for_review');
+  assert.deepEqual(proposal.variants.map(value => [value.obligationId, value.obligationVersion]), destinations.map(value => [value.obligationId, value.obligationVersion]));
+  assert.equal(proposal.publicationAuthorized, false);
+  for (const variant of proposal.variants) {
+    assert.equal(variant.publicationAuthorized, false);
+    if (variant.destination !== 'website') assert.equal(variant.body.length, 2500);
+    assert.deepEqual(variant.mediaReferences.map(media => media.id), variant.destination === 'linkedin' ? ['linkedin-only', 'shared'] : ['shared']);
+  }
+});
+
 test('partial preparation omits unconsented identity and arbitrary private metadata from provider input and previews', () => {
   const input = { title: 'Nom privé synthétique', description: 'Coordonnées privées', benefits: ['Présentation Web'], privateEmail: 'synthetic@example.invalid', editorialContext };
   const providerData = editorialProviderData(input);

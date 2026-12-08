@@ -66,10 +66,12 @@ des `variants` par obligation et destination. Son état est `partial` ou
 sont déterministes à partir du même brouillon validé, sans appel IA supplémentaire.
 La provenance fournisseur/modèle/simulation reste celle du résultat référencé.
 
-Les variantes Facebook et LinkedIn sont bornées à 2 500 caractères, conformément
-au contrat de préparation Funding. Les droits des médias sont explicites pour
-chaque destination : une autorisation Facebook ou Web n’autorise pas LinkedIn.
-L’ajout de LinkedIn est additif dans le schéma v1; il ne confère aucun droit de diffusion.
+Web accepte uniquement le format individuel; Facebook et LinkedIn acceptent les
+formats individuel et collectif. Le corps Web est limité à 20 000 caractères,
+celui des variantes Facebook et LinkedIn à 2 500. Les médias nécessitent des
+droits explicites par destination, y compris pour LinkedIn. Cette extension
+additive du contrat 1.0 nécessite de reconstruire l’API et le worker Preflight
+avant de préparer les obligations LinkedIn envoyées par Funding.
 
 Les versions internes du contenu commun et des déclinaisons commencent à 1 dans
 chaque proposition. Elles ne remplacent ni la révision source monotone, ni la

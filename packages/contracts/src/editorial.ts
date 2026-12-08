@@ -2,14 +2,15 @@ import { z } from 'zod';
 
 const identifier = z.string().trim().min(1).max(128);
 const version = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+const destinationChannelSchema = z.enum(['website', 'facebook', 'linkedin']);
 const sourceFactSchema = z.object({ key: identifier, value: z.string().min(1).max(4000) }).strict();
 const mediaReferenceSchema = z.object({
   id: identifier,
   publicUseAllowed: z.literal(true),
-  destinations: z.array(z.enum(['website', 'facebook', 'linkedin'])).min(1).max(3).optional(),
+  destinations: z.array(destinationChannelSchema).min(1).max(3).optional(),
 }).strict();
 const destinationBaseSchema = z.object({
-  destination: z.enum(['website', 'facebook', 'linkedin']),
+  destination: destinationChannelSchema,
   obligationId: identifier,
   obligationVersion: version,
   format: z.enum(['individual', 'collective']),
