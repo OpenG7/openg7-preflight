@@ -104,7 +104,7 @@ test('Funding publication workshop -> signed OAuth/JWKS -> real Preflight worker
       assert.equal(state.proposal, null); assert.equal(state.canAdopt, false);
       firstPayload = (await sourceDb.pool.query('SELECT payload FROM preflight_workshop_missions WHERE id=$1', [state.mission.id])).rows[0].payload;
       assert.equal(firstPayload.input.editorialContext.publicIdentity.consent, false); assert.deepEqual(firstPayload.input.editorialContext.sourceFacts, []);
-      assert.deepEqual(new Set(firstPayload.input.editorialContext.destinations.map(value => value.destination)), new Set(['website', 'facebook']));
+      assert.deepEqual(new Set(firstPayload.input.editorialContext.destinations.map(value => value.destination)), new Set(['website', 'facebook', 'linkedin']));
       const command = { contributionId, expectedSourceVersion: 1, requestId: randomUUID() };
       const prepared = await workshop.prepare(command, 'synthetic-administrator');
       assert.equal((await workshop.prepare(command, 'synthetic-administrator')).mission.id, prepared.mission.id);
