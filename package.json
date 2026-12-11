@@ -27,6 +27,7 @@
     "infra:up": "docker compose up -d --wait postgres",
     "infra:down": "docker compose down",
     "demo:submit": "node --env-file=.env scripts/submit-demo.mjs",
+    "demo:cohere": "node --env-file=.env --import tsx scripts/test-cohere.mjs",
     "test": "node --import tsx --test tests/ai.test.ts tests/api.test.ts tests/contracts.test.ts tests/engine.test.ts tests/oidc.test.ts tests/production.test.ts tests/shared-realm.test.mjs tests/repair.test.ts tests/repair-runner.test.ts tests/repair-api.test.ts tests/repair-identity.test.mjs",
     "test:integration": "node --env-file=.env scripts/test-integration.mjs",
     "test:web": "node --env-file=.env node_modules/@playwright/test/cli.js test",

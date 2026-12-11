@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { qualityEvaluationSchema, qualityReportQuerySchema } from '../packages/contracts/src/index.js';
 import { editorialContextSchema, editorialPreparationSchema, missionInputSchema, preparationOutputSchema, sourceEventSchema } from '../packages/contracts/src/index.js';
+test('quality evaluation validates human ratings, bounded feedback and exact version references', () => {
+  const input={schemaVersion:'1.0',requestId:'11111111-1111-4111-8111-111111111111',proposalVersion:1,sourceVersion:2,
+    ratings:{accuracy:1,relevance:2,writing:3,usefulness:4,satisfaction:5},outcome:'minor_edits',issues:['invented_facts'],comment:'Synthetic feedback'};
+  assert.ok(qualityEvaluationSchema.safeParse(input).success);
+  for(const score of [0,6,1.5,'5',null]) assert.equal(qualityEvaluationSchema.safeParse({...input,ratings:{...input.ratings,accuracy:score}}).success,false);
+  for(const patch of [{schemaVersion:'2.0'},{sourceVersion:0},{proposalVersion:0},{actor:'forged'},{tenantId:'other'},{issues:['tone','tone']},{outcome:'approved'},{comment:'x'.repeat(2001)}])
+    assert.equal(qualityEvaluationSchema.safeParse({...input,...patch}).success,false);
+  assert.equal(qualityReportQuerySchema.safeParse({since:'2030-02-01T00:00:00Z',until:'2030-01-01T00:00:00Z'}).success,false);
+  assert.equal(qualityReportQuerySchema.safeParse({tenantId:'other'}).success,false);
+});
 const mission = {
   schemaVersion: '1.0', tenantId: 'tenant-a',
   source: { application: 'openg7-social', subjectType: 'editorial-topic', subjectId: 'subject-1', version: 1 },

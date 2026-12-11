@@ -22,6 +22,9 @@ correlationId sans contenu interne. Les lectures sont privées et sans cache.
 | GET /api/briefing | Données persistées; since, application, status |
 | POST /api/briefing/checkpoint | Enregistrer la consultation courante |
 | GET /api/proposals | Propositions paginées : page, pageSize, q, application, status=prepared ou obsolete |
+| GET /api/proposals/:id/quality | Évaluation personnelle de la version courante, ou `evaluation: null` |
+| POST /api/proposals/:id/quality | Évaluation humaine définitive v1 : 201 nouvelle, 200 rejeu identique; opérateur/admin |
+| GET /api/quality/report | Rapport agrégé privé : since inclus, until exclu, application, model exact; 366 jours maximum |
 | GET /api/review-batches | Lots consultables |
 | POST /api/review-batches | `{ "name": "Revue", "proposalIds": ["..."] }` |
 | GET /api/review-batches/:id | Sélection et critères |

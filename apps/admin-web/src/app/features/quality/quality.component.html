@@ -1,0 +1,28 @@
+<section class="page-heading"><div><div class="eyebrow">APPRÉCIATION HUMAINE</div><h1>Qualité & satisfaction<span class="gold">.</span></h1><p>Mesurer l’utilité des propositions après lecture, indépendamment des contrôles techniques.</p></div></section>
+<form class="filters" (ngSubmit)="load()" aria-label="Filtrer le rapport qualité">
+  <label>Évaluations depuis<input type="date" name="since" [(ngModel)]="since" required></label>
+  <label>Jusqu’au (exclu)<input type="date" name="until" [(ngModel)]="until" required></label>
+  <label>Application<select name="application" aria-label="Application" [(ngModel)]="application"><option value="">Toutes les applications autorisées</option>@for (app of api.session()?.applications ?? []; track app) { <option [value]="app">{{app}}</option> }</select></label>
+  <label>Modèle exact<input name="model" [(ngModel)]="model" maxlength="200" placeholder="Tous les modèles"></label>
+  <button type="submit" class="button" [disabled]="loading()">Actualiser le rapport</button>
+</form>
+@if (error()) { <p class="alert error" role="alert">{{error()}}</p> }
+@if (loading()) { <p role="status">Calcul du rapport…</p> }
+@if (report(); as data) {
+  <p class="panel-description">{{data.responses}} évaluations humaines · {{data.evaluatedProposals}} propositions évaluées. Les moyennes sont calculées par réponse, sur 5; elles ne représentent pas les dossiers sans évaluation. Les simulations sont séparées des inférences réelles.</p>
+  @for (group of data.groups; track $index) {
+    <section class="panel section-gap">
+      <div class="panel-heading"><div><h2>{{group.application}}</h2><p>{{group.workflow}} · {{group.provider}} / {{group.model}}</p></div><span class="tag">{{group.simulated ? 'Simulation' : 'Inférence réelle'}}</span></div>
+      <div class="quality-report-body">
+      <p>{{group.responses}} réponses pour {{group.proposals}} propositions · {{group.obsoleteResponses}} réponses concernant des propositions devenues obsolètes (conservées dans ce rapport historique).</p>
+      <dl class="quality-scores">@for (criterion of criteria; track criterion.key) { <div><dt>{{criterion.label}}</dt><dd>{{group.averages[criterion.key] | number:'1.1-2'}} / 5</dd></div> }</dl>
+      <p><strong>{{group.easyUsePercent | number:'1.0-1'}} %</strong> utilisables tels quels ou avec retouches mineures, parmi les {{group.responses}} réponses.</p>
+      <div class="table-scroll"><table><caption>Niveau de retouches déclaré</caption><thead><tr><th>Tel quel</th><th>Retouches mineures</th><th>Réécriture importante</th><th>Inutilisable</th></tr></thead><tbody><tr><td>{{group.outcomes.as_is}}</td><td>{{group.outcomes.minor_edits}}</td><td>{{group.outcomes.major_rewrite}}</td><td>{{group.outcomes.unusable}}</td></tr></tbody></table></div>
+      <h3>Problèmes signalés</h3><ul>@for (issue of issues; track issue.key) { <li>{{issue.label}} : {{group.issues[issue.key]}} / {{group.responses}} réponses</li> }</ul>
+      <p>Délai moyen de préparation : {{group.averagePreparationMs / 1000 | number:'1.1-1'}} s (réception → proposition). Coût estimé des brouillons évalués : {{group.estimatedCostUsd | number:'1.0-6'}} USD. Chaque proposition est comptée une fois pour ces deux mesures; un coût nul peut provenir de tarifs configurés à zéro.</p>
+      </div>
+    </section>
+  } @empty {
+    <section class="empty-state"><h2>Aucune évaluation sur cette période</h2><p>Dans « Propositions & lots », ouvrez « Lire et évaluer le contenu », puis renseignez votre appréciation.</p></section>
+  }
+}

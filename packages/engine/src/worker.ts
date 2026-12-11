@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { PgBoss } from 'pg-boss';
 import { AiProviderError, aiTaskResultSchema, type AiProvider } from '../../ai/src/index.js';
@@ -97,7 +97,9 @@ async function execute(pool:Pool,claim:Claim,provider:AiProvider,signal:AbortSig
     if(!parsed.success)throw new AiProviderError('provider_output_invalid');
     if(parsed.data.provenance.simulated!==provider.simulated||parsed.data.provenance.provider!==provider.id)throw new AiProviderError('provider_provenance_invalid');
     if(parsed.data.provenance.estimatedCostUsd>(provider.simulated?0:claim.budget)+1e-9)throw new AiProviderError('budget_exceeded');
-    return {output:parsed.data.output,provenance:{...parsed.data.provenance,inputVersion:mission.source_version,reservedCostUsd:claim.budget}};
+    // The public provenance binds the persisted mission input, not the minimized provider payload.
+    const inputHash=createHash('sha256').update(JSON.stringify(mission.input)).digest('hex');
+    return {output:parsed.data.output,provenance:{...parsed.data.provenance,inputHash,inputVersion:mission.source_version,reservedCostUsd:claim.budget}};
   }
   const results=await readResults(pool,mission);
   const draft=results.find(result=>result.kind==='draft');

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 export * from './repair.js';
+export * from './quality.js';
 export { editorialContextSchema, editorialPreparationSchema, type EditorialContext, type EditorialPreparation } from './editorial.js';
 
 export const schemaVersion = '1.0' as const;
@@ -71,3 +72,5 @@ export interface Provenance {
   outputTokens?: number;
   limitations?: string[];
 }
+
+export { calendarContextSchema, calendarSelectionSchema } from './calendar.js';

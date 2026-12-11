@@ -7,13 +7,14 @@ import { MissionsComponent } from './features/missions/missions.component';
 import { ReviewComponent } from './features/review/review.component';
 import { SettingsComponent } from './features/settings/settings.component';
 import { RepairsComponent } from './features/repairs/repairs.component';
+import { QualityComponent } from './features/quality/quality.component';
 import { BrowserOidcClient, type BrowserOidcConfig } from './core/oidc-client';
 
-type View = 'briefing' | 'missions' | 'reviews' | 'supervision' | 'integrations' | 'policies' | 'repairs';
+type View = 'briefing' | 'missions' | 'reviews' | 'quality' | 'supervision' | 'integrations' | 'policies' | 'repairs';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [FormsModule, BriefingComponent, MissionsComponent, ReviewComponent, SettingsComponent, RepairsComponent],
+  imports: [FormsModule, BriefingComponent, MissionsComponent, ReviewComponent, SettingsComponent, RepairsComponent, QualityComponent],
   templateUrl: './app.component.html',
 })
 export class AppComponent {
@@ -31,6 +32,7 @@ export class AppComponent {
     {id: 'briefing', title: 'Briefing de relève', icon: '◈'},
     {id: 'missions', title: 'Missions', icon: '▤'},
     {id: 'reviews', title: 'Propositions & lots', icon: '◇'},
+    {id: 'quality', title: 'Qualité & satisfaction', icon: '☆'},
     {id: 'supervision', title: 'Traitements', icon: '≋'},
     {id: 'integrations', title: 'Applications', icon: '⊞'},
     {id: 'policies', title: 'Politiques & audit', icon: '◎'},

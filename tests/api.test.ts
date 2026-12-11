@@ -45,10 +45,23 @@ test('API validates contracts, query bounds, unknown fields, no approval endpoin
   for(const payload of [null,[],false,0])assert.equal((await app.inject({method:'POST',url:'/api/missions/id/cancel',headers:{'content-type':'application/json'},payload:JSON.stringify(payload)})).statusCode,400);
   assert.equal((await app.inject({ method: 'POST', url: '/api/review-batches', payload: { proposalIds: ['not-a-uuid'] } })).statusCode, 400);
   assert.equal((await app.inject('/api/review-batches/not-a-uuid')).statusCode, 400);
+  assert.equal((await app.inject('/api/quality/report?tenantId=other')).statusCode,400);
+  assert.equal((await app.inject('/api/quality/report?since=not-a-date')).statusCode,400);
+  assert.equal((await app.inject({method:'POST',url:'/api/proposals/11111111-1111-4111-8111-111111111111/quality',payload:{}})).statusCode,400);
   const list = await app.inject('/api/missions?page=1&pageSize=10&q=example'); assert.equal(list.statusCode, 200);
   assert.equal(calls[0]?.scope.tenantId, 'tenant-a'); assert.deepEqual(calls[0]?.scope.applications, ['openg7-social']);
   assert.ok(list.headers['x-correlation-id']); assert.equal(list.headers['cache-control'], 'no-store');
 });
+test('quality writes require human operator rights before accessing persistence', async t => {
+  for (const role of ['viewer','service_integration'] as const) {
+    const {service}=fixture();
+    const app=await createApp({service,config:{...base,devRoles:[role]},health:async()=>undefined});
+    t.after(()=>app.close());
+    const response=await app.inject({method:'POST',url:'/api/proposals/11111111-1111-4111-8111-111111111111/quality',payload:{}});
+    assert.equal(response.statusCode,403);
+  }
+});
+
 test('development endpoint rejects non-loopback clients and cannot trust scope headers', async t => {
   const { service, calls } = fixture(); const app = await createApp({ service, config: base, health: async () => undefined }); t.after(() => app.close());
   assert.equal((await app.inject({ url: '/api/missions', remoteAddress: '192.0.2.1' })).statusCode, 403);

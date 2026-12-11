@@ -1,0 +1,43 @@
+<div class="quality-evaluation">
+  @if (!opened()) {
+    <button type="button" class="button secondary compact" (click)="open()">Lire et évaluer le contenu</button>
+  } @else {
+    @if (loading()) { <p role="status">Chargement du contenu et de votre évaluation…</p> }
+    @if (error()) { <p class="alert error" role="alert">{{error()}}</p> }
+    @if (!loading() && !draft()) { <button type="button" class="button secondary" (click)="open()">Réessayer le chargement</button> }
+    @if (draft()) {
+      <section class="quality-preview" aria-label="Contenu à évaluer">
+        <h3>{{text('title')}}</h3><p>{{text('summary')}}</p><pre>{{text('body')}}</pre>
+        @if (warnings().length) { <h4>Avertissements du modèle</h4><ul>@for (warning of warnings(); track $index) { <li>{{warning}}</li> }</ul> }
+      </section>
+      @if (saved(); as evaluation) {
+        <p class="alert success" role="status">Votre évaluation est enregistrée pour cette version. Elle ne constitue pas une approbation métier.</p>
+        <dl class="quality-scores">@for (criterion of criteria; track criterion.key) { <div><dt>{{criterion.label}}</dt><dd>{{evaluation.ratings[criterion.key]}} / 5</dd></div> }</dl>
+        <p>Retouches : {{outcomeLabel(evaluation.outcome)}}</p>
+        @if (evaluation.issues.length) { <ul>@for (issue of issueOptions; track issue.key) { @if (evaluation.issues.includes(issue.key)) { <li>{{issue.label}}</li> } }</ul> }
+        @if (evaluation.comment) { <p>{{evaluation.comment}}</p> }
+      } @else if (api.canOperate() && proposal().status === 'prepared' && !draft()?.obsolete) {
+        <form (ngSubmit)="save()" aria-label="Évaluation humaine du contenu">
+          <p>1 = très insatisfaisant · 5 = très satisfaisant. Une évaluation définitive par personne et par version.</p>
+          <fieldset [disabled]="busy() || !!pending" class="quality-fields">
+            <legend>Votre appréciation</legend>
+            @for (criterion of criteria; track criterion.key) {
+              <label>{{criterion.label}}<select [name]="criterion.key" [attr.aria-label]="criterion.label" [(ngModel)]="ratings[criterion.key]" required>
+                <option [ngValue]="null">Choisir une note</option>@for (score of [1,2,3,4,5]; track score) { <option [ngValue]="score">{{score}} / 5</option> }
+              </select></label>
+            }
+            <label>Retouches nécessaires<select name="outcome" aria-label="Retouches nécessaires" [(ngModel)]="outcome" required>
+              <option value="">Choisir</option><option value="as_is">Utilisable tel quel</option><option value="minor_edits">Retouches mineures</option>
+              <option value="major_rewrite">Réécriture importante</option><option value="unusable">Inutilisable</option>
+            </select></label>
+            <fieldset class="quality-issues"><legend>Problèmes constatés (facultatif)</legend>
+              @for (issue of issueOptions; track issue.key) { <label><input type="checkbox" [checked]="issues.includes(issue.key)" (change)="toggleIssue(issue.key)">{{issue.label}}</label> }
+            </fieldset>
+            <label class="quality-comment">Commentaire (facultatif, sans donnée privée inutile)<textarea name="comment" [(ngModel)]="comment" maxlength="2000" rows="3"></textarea></label>
+          </fieldset>
+          <button type="submit" class="button" [disabled]="busy()">{{busy() ? 'Enregistrement…' : pending ? 'Réessayer le même enregistrement' : 'Enregistrer mon évaluation définitive'}}</button>
+        </form>
+      } @else { <p>Cette proposition peut être consultée; son état ou vos droits ne permettent pas une nouvelle évaluation.</p> }
+    }
+  }
+</div>

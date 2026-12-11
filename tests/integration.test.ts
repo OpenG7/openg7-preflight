@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { PgBoss } from 'pg-boss';
 import { runMigrations } from '../scripts/migrate.js';
 import { editorialPreparationSchema, missionInputSchema, type AccessContext, type MissionInput } from '../packages/contracts/src/index.js';
 import { AiProviderError, MockAiProvider, type AiProvider } from '../packages/ai/src/index.js';
-import { PreflightService, startWorker, processTask, DomainError } from '../packages/engine/src/index.js';
+import { PreflightService, QualityService, startWorker, processTask, DomainError } from '../packages/engine/src/index.js';
+import { editorialProviderData } from '../packages/engine/src/editorial.js';
 
 const url=process.env['TEST_DATABASE_URL'];
 const pause=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -33,7 +34,7 @@ test('PostgreSQL durable engine: complete workflows, tenants, versions, batching
   const service=new PreflightService(pool);
   const boss=new PgBoss({connectionString:url,schema:bossSchema,monitorIntervalSeconds:1});
   try{
-    assert.deepEqual(await runMigrations(pool),['001_preflight.sql','002_batch_selection_history.sql','003_repair_cases.sql']);assert.deepEqual(await runMigrations(pool),[]);
+    assert.deepEqual(await runMigrations(pool),['001_preflight.sql','002_batch_selection_history.sql','003_repair_cases.sql','004_quality_evaluations.sql']);assert.deepEqual(await runMigrations(pool),[]);
     await t.test('submission is persistent, transactional and idempotent even under concurrent reception',async()=>{
       const mission=input();const [a,b]=await Promise.all([service.submit(mission,scope),service.submit(mission,scope)]);
       assert.equal(a.mission.id,b.mission.id);assert.equal(Number(a.duplicate)+Number(b.duplicate),1);
@@ -99,6 +100,12 @@ test('PostgreSQL durable engine: complete workflows, tenants, versions, batching
       assert.deepEqual(proposal.variants.map(variant=>variant.obligationVersion),[2,3]);
       const provenance=(detail!.proposals[0] as Record<string,unknown>)['provenance'] as Record<string,unknown>;
       assert.equal(provenance['simulated'],true);
+      const draft=detail!.results.find(result=>result.kind==='draft')!;
+      const expectedHash=createHash('sha256').update(JSON.stringify(detail!.mission.input)).digest('hex');
+      assert.equal(draft.provenance['inputHash'],expectedHash);
+      assert.equal(provenance['inputHash'],expectedHash);
+      const providerResult=await new MockAiProvider().generate({kind:'web-presentation',data:editorialProviderData(detail!.mission.input),maxCostUsd:0});
+      assert.notEqual(providerResult.provenance.inputHash,expectedHash);
       const source={...submitted.source,version:2};
       await service.sourceUpdate({eventId:randomUUID(),tenantId:scope.tenantId,source},scope);
       const obsolete=await service.detail(mission.mission.id,scope);
@@ -119,6 +126,18 @@ test('PostgreSQL durable engine: complete workflows, tenants, versions, batching
       const exported=await service.exportBatch(batch.id,excluded.version,scope);assert.equal(exported.proposals.length,1);assert.equal(exported.businessDecisionExecuted,false);
       await assert.rejects(()=>service.recordDecision(firstMissionId,{sourceVersion:1,eventId:randomUUID(),decision:'approved'},{...scope,roles:['administrator']}),/forbidden/);
       await assert.rejects(()=>service.buildBatch({proposalIds:[firstProposalId,socialProposalId]},scope),/heterogeneous_batch/);
+    });
+    await t.test('calendar workflow completes with a simulated structured proposal and no business decision',async()=>{
+      const itemId=randomUUID();
+      const context={items:[{id:itemId,options:[{id:'fixed-calendar-slot',startsAt:'2030-03-10T22:00:00Z',feedId:'openg7:facebook',timezone:'America/Toronto'}]}]};
+      const request=input('funding',{source:{application:'funding-platform',subjectType:'publication-calendar',subjectId:randomUUID(),version:1},workflow:{type:'publication-calendar-preparation-v1',version:'1.0'},input:{calendarContext:context}});
+      const mission=await service.submit(request,scope);
+      const detail=await until(()=>service.detail(mission.mission.id,scope),d=>d?.mission.status==='review_ready');
+      const draft=detail!.results.find(r=>r.kind==='draft')!;
+      assert.equal(draft.provenance.simulated,true);
+      assert.equal(JSON.parse(String(draft.output['body'])).selections[0].optionId,'fixed-calendar-slot');
+      assert.equal(detail!.proposals[0]!.businessDecisionExecuted,false);
+      assert.equal((await service.submit(request,scope)).duplicate,true);
     });
     await t.test('new source versions invalidate proposals, results and previously prepared batches',async()=>{
       const batch=await service.buildBatch({proposalIds:[firstProposalId]},scope);
@@ -195,6 +214,71 @@ test('PostgreSQL durable engine: complete workflows, tenants, versions, batching
       release(await new MockAiProvider().generate({kind:'editorial-brief',data:{topic:'Stale draft'},maxCostUsd:0}));await oldAttempt;
       const fenced=await service.detail(submitted.mission.id,scope);assert.equal(fenced?.results.filter(result=>result.kind==='draft').length,1);
       assert.notEqual(fenced?.results.find(result=>result.kind==='draft')?.output['title'],'[Démonstration] Stale draft');
+    });
+    await t.test('quality feedback is durable, versioned, idempotent, isolated and correctly aggregated',async()=>{
+      const quality=new QualityService(pool);
+      const submitted=await service.submit(input('social'),scope);
+      for(const key of ['inspect','policy','draft','verify','proposal']) {
+        const current=await service.detail(submitted.mission.id,scope);
+        const task=current!.tasks.find(task=>task.key===key)!;
+        await processTask(pool,{taskId:task.id,tenantId:scope.tenantId,missionId:submitted.mission.id,runRevision:1},new MockAiProvider());
+      }
+      const detail=await service.detail(submitted.mission.id,scope);
+      assert.equal(detail!.mission.status,'review_ready');
+      const proposal=detail!.proposals[0]!;
+      const feedback={schemaVersion:'1.0',requestId:randomUUID(),proposalVersion:proposal.version,sourceVersion:proposal.source.version,
+        ratings:{accuracy:2,relevance:4,writing:4,usefulness:3,satisfaction:3},outcome:'minor_edits',issues:['invented_facts'],comment:'Synthetic review: unsupported claim.'};
+      assert.equal((await quality.own(proposal.id,scope)).evaluation,null);
+      for(const roles of [['viewer'],['service_integration']] as AccessContext['roles'][])
+        await assert.rejects(()=>quality.evaluate(proposal.id,feedback,{...scope,roles}),/forbidden/);
+      await assert.rejects(()=>quality.evaluate(proposal.id,feedback,{...scope,tenantId:'other'}),/proposal_not_found/);
+      await assert.rejects(()=>quality.own(proposal.id,{...scope,applications:['funding-platform']}),/proposal_not_found/);
+      await assert.rejects(()=>quality.evaluate(proposal.id,{...feedback,sourceVersion:99},scope),/obsolete_proposal/);
+      await assert.rejects(()=>quality.evaluate(proposal.id,{...feedback,proposalVersion:99},scope),/obsolete_proposal/);
+      const concurrent=await Promise.all([quality.evaluate(proposal.id,feedback,scope),quality.evaluate(proposal.id,feedback,scope)]);
+      assert.equal(concurrent.filter(result=>result.duplicate).length,1);
+      assert.equal(concurrent[0]!.evaluation.id,concurrent[1]!.evaluation.id);
+      await assert.rejects(()=>quality.evaluate(proposal.id,{...feedback,comment:'Changed'},scope),/idempotency_conflict/);
+      await assert.rejects(()=>quality.evaluate(proposal.id,{...feedback,requestId:randomUUID()},scope),/quality_already_evaluated/);
+      const second={...scope,subject:'second-reviewer'};
+      assert.equal((await quality.own(proposal.id,second)).evaluation,null);
+      await quality.evaluate(proposal.id,{...feedback,requestId:randomUUID(),ratings:{accuracy:4,relevance:4,writing:4,usefulness:5,satisfaction:5},outcome:'major_rewrite',issues:[]},second);
+      assert.equal((await new QualityService(pool).own(proposal.id,scope)).evaluation?.comment,feedback.comment);
+      const report=await quality.report({application:'openg7-social'},scope);
+      assert.equal(report.responses,2);assert.equal(report.evaluatedProposals,1);
+      assert.equal(report.groups[0]!.averages.accuracy,3);assert.equal(report.groups[0]!.averages.satisfaction,4);
+      assert.equal(report.groups[0]!.issues.invented_facts,1);assert.equal(report.groups[0]!.easyUsePercent,50);
+      assert.equal(report.groups[0]!.simulated,true);assert.equal(report.groups[0]!.estimatedCostUsd,0);
+      assert.ok(report.groups[0]!.averagePreparationMs>=0);
+      assert.equal((await quality.report({model:'unrelated-model'},scope)).responses,0);
+      assert.equal((await quality.report({since:'2020-01-01T00:00:00Z',until:'2020-02-01T00:00:00Z'},scope)).responses,0);
+      assert.equal((await quality.report({}, {...scope,tenantId:'other'})).responses,0);
+      assert.equal((await quality.report({}, {...scope,applications:['funding-platform']})).responses,0);
+      await assert.rejects(()=>quality.report({application:'openg7-social'},{...scope,applications:['funding-platform']}),/application_forbidden/);
+      await assert.rejects(()=>quality.report({since:'2020-01-01T00:00:00Z',until:'2022-01-01T00:00:00Z'},scope),/quality_period_invalid/);
+      await service.sourceUpdate({eventId:randomUUID(),tenantId:scope.tenantId,source:{...submitted.mission.source,version:2}},scope);
+      assert.equal((await quality.evaluate(proposal.id,feedback,scope)).duplicate,true);
+      await assert.rejects(()=>quality.evaluate(proposal.id,{...feedback,requestId:randomUUID()},{...scope,subject:'third-reviewer'}),/obsolete_proposal/);
+      assert.equal((await quality.report({},scope)).groups[0]!.obsoleteResponses,2);
+      const audits=await pool.query("SELECT action FROM access_audit WHERE tenant_id=$1 AND action='quality.evaluated' AND object_id=$2",[scope.tenantId,proposal.id]);
+      assert.equal(audits.rowCount,2);
+      // Injected fixture only: no external inference. Verify separate live/model grouping and cost deduplication.
+      const liveFixture:AiProvider={id:'fixture-real',simulated:false,generate:async(raw)=>{
+        const result=await new MockAiProvider().generate(raw);
+        return {...result,provenance:{...result.provenance,provider:'fixture-real',model:'fixture-live',simulated:false,estimatedCostUsd:0.01}};
+      }};
+      const live=await service.submit(input('social'),scope);
+      for(const key of ['inspect','policy','draft','verify','proposal']) {
+        const current=await service.detail(live.mission.id,scope);
+        const task=current!.tasks.find(task=>task.key===key)!;
+        await processTask(pool,{taskId:task.id,tenantId:scope.tenantId,missionId:live.mission.id,runRevision:1},liveFixture);
+      }
+      const liveProposal=(await service.detail(live.mission.id,scope))!.proposals[0]!;
+      for(const reviewer of [scope,second]) await quality.evaluate(liveProposal.id,{...feedback,requestId:randomUUID()},reviewer);
+      const liveReport=await quality.report({model:'fixture-live'},scope);
+      assert.equal(liveReport.responses,2);assert.equal(liveReport.evaluatedProposals,1);
+      assert.equal(liveReport.groups[0]!.simulated,false);assert.equal(liveReport.groups[0]!.estimatedCostUsd,0.01);
+      assert.equal((await quality.report({},scope)).groups.length,2);
     });
     await t.test('list pagination and filters are server-side and unauthorized application is rejected',async()=>{
       const listed=await service.list(scope,{page:1,pageSize:2,application:'openg7-social'});assert.equal(listed.items.length,2);assert.ok(listed.total>=2);

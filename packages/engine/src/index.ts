@@ -1,4 +1,5 @@
 export { PreflightService, DomainError, hashInput } from './service.js';
+export { QualityService } from './quality-service.js';
 export type { ListFilters } from './service.js';
 export { startWorker, processTask, dispatchOutbox, queueName, quarantineName } from './worker.js';
 export type { WorkerOptions } from './worker.js';

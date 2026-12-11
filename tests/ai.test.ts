@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MockAiProvider, OpenAiProvider, createAiProvider, aiTaskResultSchema, type AiTaskInput } from '../packages/ai/src/index.js';
+import { MockAiProvider, OpenAiProvider, CohereProvider, createAiProvider, aiTaskResultSchema, type AiTaskInput } from '../packages/ai/src/index.js';
 
 const input: AiTaskInput = { kind: 'editorial-brief', data: { topic: 'Sujet synthétique', facts: ['Exemple public'] }, maxCostUsd: 0.5, timeoutMs: 1000 };
 const config = { apiKey: 'synthetic-test-key', model: 'fixture-model', inputPricePerMillion: 1, outputPricePerMillion: 2 };
@@ -60,4 +60,42 @@ test('timeout and caller cancellation terminate the provider wait', async () => 
   finally { clearTimeout(keepAlive); }
   const controller = new AbortController(); controller.abort();
   await assert.rejects(new OpenAiProvider(config, blocked).generate(input, { signal: controller.signal }), /provider_timeout/);
+});
+
+test('calendar inference produces bounded selections with explicit simulation and trusted live instructions',async()=>{
+ const context={items:[{id:'11111111-1111-4111-8111-111111111111',options:[{id:'fixed-option',startsAt:'2030-03-10T22:00:00Z',feedId:'openg7:facebook',timezone:'America/Toronto'}]}]};
+ const request:AiTaskInput={kind:'publication-calendar',data:{calendarContext:context},maxCostUsd:0.5};
+ const result=await new MockAiProvider().generate(request);
+ assert.equal(result.provenance.simulated,true);assert.equal(JSON.parse(result.output.body).selections[0].optionId,'fixed-option');
+ let instructions='';
+ const provider=new OpenAiProvider(config,async(_url,init)=>{instructions=JSON.parse(String(init?.body)).instructions;return new Response(JSON.stringify({...payload,output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({...output,body:result.output.body})}]}]}),{status:200});});
+ assert.equal((await provider.generate(request)).provenance.simulated,false);assert.match(instructions,/Never invent or change dates/);
+ await assert.rejects(new OpenAiProvider(config,respond(payload)).generate(request),{code:'provider_output_invalid'});
+});
+
+const coherePayload = { finish_reason: 'COMPLETE', message: { content: [{ type: 'text', text: JSON.stringify(output) }] }, usage: { billed_units: { input_tokens: 100, output_tokens: 50 } } };
+test('Cohere sends Chat v2 structured output and records billed usage', async () => {
+  const provider = new CohereProvider(config, async (url, init) => {
+    assert.equal(url, 'https://api.cohere.com/v2/chat');
+    const body = JSON.parse(String(init?.body));
+    assert.equal(body.response_format.type, 'json_object');
+    assert.equal(body.tools, undefined);
+    assert.match(body.messages[0].content, /Generate a JSON/);
+    return new Response(JSON.stringify(coherePayload));
+  });
+  const result = await provider.generate(input);
+  assert.deepEqual(result.output, output);
+  assert.equal(result.provenance.provider, 'cohere');
+  assert.equal(result.provenance.estimatedCostUsd, 0.0002);
+  assert.equal(result.provenance.simulated, false);
+});
+test('Cohere rejects unsafe configuration, missing opt-in, budget and invalid responses', async () => {
+  assert.throws(() => createAiProvider({ AI_PROVIDER: 'cohere' }), /external_provider_not_enabled/);
+  assert.throws(() => new CohereProvider({ ...config, apiUrl: 'https://example.com' }), /provider_configuration_invalid/);
+  assert.throws(() => new CohereProvider({ ...config, timeoutMs: 0 }), /provider_configuration_invalid/);
+  await assert.rejects(new CohereProvider(config, respond(coherePayload)).generate({ ...input, maxCostUsd: 0 }), /budget_exceeded/);
+  await assert.rejects(new CohereProvider(config, respond({ ...coherePayload, finish_reason: 'MAX_TOKENS' })).generate(input), /provider_response_incomplete/);
+  await assert.rejects(new CohereProvider(config, respond({ ...coherePayload, message: { content: [{ type: 'text', text: '{}' }] } })).generate(input), /provider_output_invalid/);
+  await assert.rejects(new CohereProvider(config, respond({}, 503)).generate(input), /provider_http_error/);
+  await assert.rejects(new CohereProvider(config, respond({})).generate(input), /provider_response_invalid/);
 });

@@ -46,6 +46,13 @@ Les événements initiaux sont `mission.submitted` et `source.updated` avec iden
 unique et version de schéma. Les résultats possèdent une provenance et un schéma
 de sortie strict; une réponse IA invalide ne devient pas un résultat de brouillon.
 
+Dans les résultats et propositions persistés, `provenance.inputHash` est le
+SHA-256 UTF-8 de `JSON.stringify(mission.input)`, tel que renvoyé par l’API.
+Le worker calcule cette empreinte sur l’entrée persistée complète, même lorsque
+le fournisseur reçoit un sous-ensemble minimisé. L’empreinte ne contient pas
+les données source et ne justifie pas leur transmission au fournisseur.
+Elle se distingue du hash canonique interne utilisé pour l’idempotence.
+
 ## Proposition éditoriale de commandite
 
 Le workflow `sponsorship-preparation-v1` accepte un `input.editorialContext`
@@ -97,3 +104,58 @@ L’enveloppe mission.submitted contient `schemaVersion`, `eventId`, `type` et
   }
 }
 ```
+
+## Calendar preparation
+
+Funding uses `publication-calendar-preparation-v1` (1.0), capability
+`publication-calendar`, after its editorial preparation is ready for review.
+`input.calendarContext` contains up to 20 opaque obligation IDs, each with 1?4
+permitted UTC options (opaque ID, feedId, timezone). The public schemas live in
+`packages/contracts/src/calendar.ts`. No personal contacts or payment data are
+needed. The existing draft envelope carries a JSON `body` with `selections`
+(itemId, optionId, reason); one permitted option must be chosen per item.
+Funding revalidates identifiers, availability and current source revisions.
+This result creates no reservation, approval or external publication. Mock results
+remain explicitly simulated. Live inference uses the existing opt-in, tenant
+budget, bounded attempts and provider timeout; calendar is a separate budgeted
+mission rather than a business decision.
+
+## Qualité et satisfaction humaines
+
+Le contrat propriétaire est `packages/contracts/src/quality.ts`, version `1.0`.
+Un opérateur ou administrateur peut évaluer une proposition courante, préparée,
+dont la mission est `review_ready` ou `completed`. Le serveur vérifie tenant,
+applications autorisées, versions de proposition/source et brouillon non obsolète.
+Il enregistre cinq notes entières de 1 à 5 : exactitude, pertinence, rédaction,
+utilité et satisfaction. Le niveau de retouches est `as_is`, `minor_edits`,
+`major_rewrite` ou `unusable`. Les problèmes sont des catégories bornées; le
+commentaire facultatif est limité à 2 000 caractères, sans donnée privée inutile.
+
+Une réponse définitive par personne et version est conservée sans écrasement.
+`requestId` est un UUID fourni par le client; un même envoi rejoué par la même
+personne retourne la réponse existante, même après obsolescence. Un contenu
+différent pour ce même identifiant est un conflit. L’auteur vient de l’identité
+serveur; une identité technique seule ne peut pas noter. La lecture individuelle
+retourne uniquement la réponse de la personne connectée pour la version courante. Les écritures
+et lectures sont auditées, sans commentaire dans les journaux ou traces d’accès.
+
+Le rapport filtre les dates d’évaluation (`since` inclus, `until` exclu),
+l’application et le modèle exact. Sans dates, il couvre les 30 derniers jours;
+la période est limitée à 366 jours. Les groupes séparent application, workflow,
+fournisseur, modèle et simulation. Les notes et problèmes sont calculés par
+réponse; le rapport expose aussi le nombre de propositions distinctes. Le taux
+d’utilisation avec peu de retouches est `(as_is + minor_edits) / réponses`.
+Les propositions devenues obsolètes restent dans l’historique avec un compteur
+explicite. L’absence de réponse ne vaut jamais une note nulle.
+
+Le délai mesure la réception jusqu’à la création de la proposition. Délai et
+coût estimé du brouillon sont comptés une fois par proposition évaluée, même si
+plusieurs personnes la notent. Les coûts restent des estimations et peuvent
+être nuls en raison des tarifs configurés. Ce rapport ne mesure ni les dossiers
+sans évaluation, ni le temps humain économisé, ni la facturation réelle.
+
+La migration additive `004_quality_evaluations.sql` est requise avant le
+redémarrage de l’API. La console propose « Lire et évaluer le contenu » dans
+« Propositions & lots », puis le rapport « Qualité & satisfaction ».
+Cette appréciation ne change aucun état métier ni aucune autorisation de
+publication. Aucun retour de satisfaction depuis Funding n’est raccordé.

@@ -56,6 +56,24 @@ Ouvrir **http://127.0.0.1:4300**. Dans un autre terminal :
 npm run demo:submit
 ```
 
+Pour lancer le test réel Cohere en une commande, avec `.env` configuré
+(`AI_PROVIDER=cohere`, `AI_EXTERNAL_ENABLED=true`, clé et tarifs explicites) :
+
+```sh
+npm run demo:cohere
+```
+
+Ce raccourci démarre Docker Desktop si nécessaire sous Windows, attend Docker,
+démarre PostgreSQL, applique les migrations locales, puis lance API, worker et
+console. Il soumet deux nouvelles missions synthétiques avec inférence réelle
+(commandite et brief éditorial). Garder le terminal ouvert pour consulter les
+résultats sur http://127.0.0.1:4300; Ctrl+C arrête les processus applicatifs.
+PostgreSQL reste démarré. Arrêter une pile `npm run dev` existante avant ce test
+pour garantir que la configuration Cohere soit rechargée.
+Si Windows réserve le port PostgreSQL, le raccourci choisit un port local libre
+et synchronise `.env` (`PREFLIGHT_POSTGRES_PORT`, `DATABASE_URL` et
+`TEST_DATABASE_URL` si présente). Le volume et les données restent conservés.
+
 Ce script soumet deux missions explicitement synthétiques et attend leur état
 `review_ready`. L’administratrice retrouve leurs résultats et propositions dans
 le briefing. Répéter la commande réutilise les mêmes clés et démontre la
@@ -65,6 +83,15 @@ La console permet de filtrer et inspecter les missions, consulter les résultats
 et leur provenance, préparer des lots homogènes, exclure des dossiers, exporter
 une sélection versionnée, reprendre ou annuler avec confirmation et consulter
 les intégrations/politiques. Les exports restent des propositions.
+
+Dans **Propositions & lots**, « Lire et évaluer le contenu » permet aux
+opérateurs et administrateurs de noter un brouillon sur cinq critères, indiquer
+les retouches nécessaires et signaler les problèmes constatés. Chaque réponse
+est définitive pour la personne et la version évaluée. Le menu **Qualité &
+satisfaction** regroupe les appréciations par période, application, workflow et
+modèle, avec effectifs, moyennes, problèmes, délais et coûts estimés. Les notes
+humaines sont distinctes des contrôles techniques et n’autorisent aucune
+publication. Appliquer les migrations et redémarrer l’API après mise à jour.
 
 L’authentification locale est activée explicitement par `.env.example` : identité
 serveur `openg7-demo`, rôle administrateur et deux applications autorisées.
