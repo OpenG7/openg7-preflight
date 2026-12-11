@@ -1,3 +1,4 @@
+import { calendarContextSchema } from '../../contracts/src/calendar.js';
 import { editorialContextSchema, type MissionInput } from '../../contracts/src/index.js';
 
 export interface TaskDefinition { key: string; kind: string; dependencies: string[] }
@@ -9,7 +10,7 @@ export interface WorkflowDefinition {
   requiredInputFor?: (input: Record<string, unknown>) => string[];
   inputTypes?: Record<string,'string'|'string[]'>;
   validateInput?: (input: Record<string, unknown>) => string[];
-  capability: 'web-presentation' | 'editorial-brief';
+  capability: 'web-presentation' | 'editorial-brief' | 'publication-calendar';
   policy: string;
 }
 
@@ -19,6 +20,7 @@ export const workflows: WorkflowDefinition[] = [
     requiredInputFor: input => input['editorialContext'] === undefined ? ['title', 'description', 'benefits'] : ['editorialContext'],
     validateInput: input => input['editorialContext'] === undefined || editorialContextSchema.safeParse(input['editorialContext']).success ? [] : ['editorialContext'] },
   { type: 'editorial-brief-preparation-v1', version: '1.0', sourceApplication: 'openg7-social', requiredInput: ['topic'], inputTypes:{topic:'string',audience:'string'}, capability: 'editorial-brief', policy: 'preparation-only-v1' },
+  {type:'publication-calendar-preparation-v1',version:'1.0',sourceApplication:'funding-platform',requiredInput:['calendarContext'],capability:'publication-calendar',policy:'preparation-only-v1',validateInput:input=>calendarContextSchema.safeParse(input['calendarContext']).success?[]:['calendarContext']},
 ];
 
 export function registerWorkflow(definition: WorkflowDefinition): void {

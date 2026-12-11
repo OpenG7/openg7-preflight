@@ -2,6 +2,15 @@
   <div><div class="eyebrow"><span class="pulse-dot" aria-hidden="true"></span> PRÉPARATION OPÉRATIONNELLE</div><h1>Votre briefing de relève<span class="gold">.</span></h1><p>Ce que le système a préparé. Ce qui attend votre jugement.</p></div>
   <button type="button" class="button secondary" (click)="checkpoint()" [disabled]="loading()">Marquer comme consulté <span aria-hidden="true">✓</span></button>
 </section>
+<section class="ready-shortcuts" aria-label="Résultats prêts à consulter" aria-live="polite">
+  @for (source of readySources(); track source.application) {
+    <button type="button" class="ready-shortcut" (click)="showReady(source.application)" [attr.aria-label]="source.title + ' : ' + source.count + ' missions prêtes à consulter'">
+      <span>{{source.title}}<small>Prêtes à consulter</small></span>
+      @for (revision of [source.revision]; track revision) { <strong class="ready-count">{{source.count}}</strong> }
+    </button>
+  }
+  @if (countsUnavailable()) { <p role="status">Compteurs indisponibles. <button type="button" class="button secondary" (click)="loadReadyCounts()">Réessayer les compteurs</button></p> }
+</section>
 <form class="filters" (ngSubmit)="load()" aria-label="Filtrer le briefing">
   <label>Application<input name="application" [(ngModel)]="application" placeholder="Toutes les applications"></label>
   <label>Statut<select name="status" [(ngModel)]="status"><option value="">Tous les statuts</option><option value="review_ready">Prête pour examen</option><option value="running">En cours</option><option value="waiting_input">Information manquante</option><option value="failed">Échec</option></select></label>

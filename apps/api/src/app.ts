@@ -5,6 +5,8 @@ import type { JWTVerifyGetKey } from 'jose';
 import { z, ZodError } from 'zod';
 import { missionInputSchema, sourceEventSchema, missionStates, type AccessContext } from '../../../packages/contracts/src/index.js';
 import type { PreflightService, RepairService } from '../../../packages/engine/src/index.js';
+import { QualityService } from '../../../packages/engine/src/index.js';
+import { qualityEvaluationSchema, qualityReportQuerySchema } from '../../../packages/contracts/src/index.js';
 import { ecosystemConnections } from '../../../packages/integrations/src/index.js';
 import { createAuthenticator, developmentWebOrigin, HttpError, requireRole, type ApiConfig } from './auth.js';
 
@@ -66,6 +68,7 @@ export async function createApp(options: AppOptions) {
     catch { return reply.code(503).send({ status: 'not_ready' }); }
   });
   const service = options.service;
+  const quality = new QualityService(service.pool);
   await app.register(async api => {
     api.addHook('onRequest', async request => {
       if (options.config.authMode === 'development' && !['GET', 'HEAD'].includes(request.method) && request.headers.origin &&
@@ -141,6 +144,13 @@ export async function createApp(options: AppOptions) {
     api.get('/proposals', async request => {
       const scope = scopeFor(request); return service.proposals(scope, proposalQuerySchema.parse(request.query));
     });
+    api.get('/proposals/:id/quality', async request => quality.own(batchId(request), scopeFor(request)));
+    api.post('/proposals/:id/quality', async (request, reply) => {
+      const scope = scopeFor(request, operateRoles);
+      const result = await quality.evaluate(batchId(request), qualityEvaluationSchema.parse(request.body), scope);
+      return reply.code(result.duplicate ? 200 : 201).send(result);
+    });
+    api.get('/quality/report', async request => quality.report(qualityReportQuerySchema.parse(request.query), scopeFor(request)));
     api.get('/review-batches', async request => service.batches(scopeFor(request)));
     api.post('/review-batches', async (request, reply) => {
       const scope = scopeFor(request, operateRoles); const body = batchInputSchema.parse(request.body);

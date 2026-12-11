@@ -1,1 +1,2 @@
 infrastructure/production/*.sh text eol=lf
+migrations/*.sql text eol=lf

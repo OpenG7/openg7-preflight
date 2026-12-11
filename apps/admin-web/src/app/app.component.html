@@ -51,6 +51,7 @@
           @case ('briefing') { <app-briefing (openMissions)="active.set('missions')" (openReviews)="active.set('reviews')"/> }
           @case ('missions') { <app-missions/> }
           @case ('reviews') { <app-review/> }
+          @case ('quality') { <app-quality/> }
           @case ('supervision') { <app-missions [supervision]="true"/> }
           @case ('integrations') { <app-settings mode="integrations"/> }
           @case ('policies') { <app-settings mode="policies"/> }

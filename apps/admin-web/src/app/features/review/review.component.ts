@@ -2,8 +2,9 @@ import { Component, effect, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ApiService } from '../../core/api.service';
 import { Batch, Data, Page, Proposal, json } from '../../core/models';
+import { QualityEvaluationComponent } from './quality-evaluation.component';
 
-@Component({selector: 'app-review', standalone: true, imports: [DatePipe], templateUrl: './review.component.html'})
+@Component({selector: 'app-review', standalone: true, imports: [DatePipe, QualityEvaluationComponent], templateUrl: './review.component.html'})
 export class ReviewComponent {
   readonly api = inject(ApiService);
   readonly proposals = signal<Proposal[]>([]);

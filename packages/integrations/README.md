@@ -29,3 +29,19 @@ interrompre l’attente sans garantir l’arrêt de la facturation externe.
 Le mode `mock` est une simulation déterministe explicite. Sans fournisseur
 configuré, le worker échoue de façon visible ; il ne bascule pas silencieusement
 vers une simulation. Aucun appel réel n’est nécessaire pour les tests locaux.
+
+## Cohere Command A+
+
+`AI_PROVIDER=cohere` utilise Chat v2 avec JSON Schema et revalidation Zod,
+avec `AI_EXTERNAL_ENABLED=true` et `COHERE_API_KEY`.
+`COHERE_MODEL` vaut par defaut `command-a-plus-05-2026`.
+`COHERE_API_URL` accepte uniquement `https://api.cohere.com/v2/chat` pour
+ne pas transmettre la cle a une destination arbitraire.
+`COHERE_TIMEOUT_MS` vaut 60000 (1 a 120000 ms); le delai de mission reste prioritaire
+s'il est plus court. Les tarifs `AI_INPUT_PRICE_PER_MILLION` et
+`AI_OUTPUT_PRICE_PER_MILLION` sont obligatoires, avec zero explicite autorise
+pour une offre gratuite verifiee. Aucun appel reel n'est effectue par les tests.
+Les variables `CALENDAR_AI_*` ne sont pas utilisees : le calendrier partage
+le fournisseur commun. Le compose de production reste configure pour OpenAI.
+Contrats verifies : [Command A+](https://docs.cohere.com/docs/command-a-plus),
+[sorties structurees](https://docs.cohere.com/docs/structured-outputs).

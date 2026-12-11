@@ -1,4 +1,4 @@
-import { Component, effect, inject, output, signal } from '@angular/core';
+import { Component, DestroyRef, effect, inject, output, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
@@ -18,7 +18,43 @@ export class BriefingComponent {
   readonly label = label;
   application = ''; status = ''; since = '';
   private request = 0;
-  constructor() { effect(() => { this.api.revision(); void this.load(); }); }
+  readonly readySources = signal<{application: string; title: string; count: number; revision: number}[]>([]);
+  readonly countsUnavailable = signal(false);
+  private counterRequest = 0;
+  private countersLoading = false;
+  constructor() {
+    effect(() => { this.api.revision(); void this.load(); void this.loadReadyCounts(); });
+    const timer = setInterval(() => { if (!document.hidden) void this.loadReadyCounts(); }, 10000);
+    inject(DestroyRef).onDestroy(() => { clearInterval(timer); ++this.counterRequest; ++this.request; });
+  }
+  async loadReadyCounts(): Promise<void> {
+    if (this.countersLoading) return;
+    this.countersLoading = true;
+    const request = ++this.counterRequest;
+    const sources = [
+      {application: 'funding-platform', title: 'Commandites & calendrier'},
+      {application: 'openg7-social', title: 'Social'},
+    ].filter(source => this.api.session()?.applications.includes(source.application));
+    try {
+      const counts = await Promise.all(sources.map(async source => {
+        const data = await this.api.get<Briefing>('/briefing', {application: source.application, status: 'review_ready'});
+        const previous = this.readySources().find(item => item.application === source.application);
+        const count = data.counts['review_ready'] ?? 0;
+        return {...source, count, revision: (previous?.revision ?? 0) + (previous?.count !== count ? 1 : 0)};
+      }));
+      if (request === this.counterRequest) {
+        const changed = this.readySources().length > 0 && counts.some(source => this.readySources().find(old => old.application === source.application)?.count !== source.count);
+        this.readySources.set(counts); this.countsUnavailable.set(false);
+        if (changed && !this.loading()) void this.load();
+      }
+    } catch {
+      if (request === this.counterRequest) { this.readySources.set([]); this.countsUnavailable.set(true); }
+    } finally { this.countersLoading = false; }
+  }
+  showReady(application: string): void {
+    this.application = application; this.status = 'review_ready'; this.since = '';
+    void this.load();
+  }
   async load(): Promise<void> {
     const request = ++this.request; this.loading.set(true); this.error.set('');
     try {

@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: preflight_local
       POSTGRES_DB: preflight
     ports:
-      - "127.0.0.1:55432:5432"
+      - "127.0.0.1:${PREFLIGHT_POSTGRES_PORT:-55432}:5432"
     volumes:
       - preflight-data:/var/lib/postgresql/data
       - ./infrastructure/postgres/init.sql:/docker-entrypoint-initdb.d/01-test-database.sql:ro
