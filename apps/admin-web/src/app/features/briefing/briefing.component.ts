@@ -1,14 +1,32 @@
-import { Component, DestroyRef, effect, inject, output, signal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, output, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
 import { Briefing, Data, label } from '../../core/models';
 
+import { DossierComponent, dossierTitle } from '../review/dossier.component';
+import { IconComponent } from '../../core/icon.component';
+
 @Component({
-  selector: 'app-briefing', standalone: true, imports: [DatePipe, FormsModule],
+  selector: 'app-briefing', standalone: true, imports: [DatePipe, FormsModule, DossierComponent, IconComponent],
   templateUrl: './briefing.component.html',
 })
 export class BriefingComponent {
+  readonly selectedId = signal('');
+  readonly query = signal('');
+  readonly queueFilter = signal('all');
+  readonly dossierTitle = dossierTitle;
+  readonly dossiers = computed(() => {
+    const data = this.data();
+    const proposals = data?.proposals ?? [];
+    return [...proposals, ...(data?.missions ?? []), ...(data?.blocked ?? [])].filter((item, index, all) => all.findIndex(other => other.id === item.id) === index && !('workflow' in item && proposals.some(p => p.missionId === item.id)));
+  });
+  readonly visible = computed(() => this.dossiers().filter(item => {
+    const status = item.status || '';
+    const filter = this.queueFilter();
+    return (filter === 'all' || (filter === 'prepared' ? status === 'prepared' || status === 'review_ready' : filter === 'blocked' ? ['waiting_input','waiting_dependency','failed'].includes(status) : ['received','planning','ready','running'].includes(status))) && `${dossierTitle(item)} ${item.source?.application} ${item.source?.subjectId} ${item.missionId || item.id}`.toLocaleLowerCase().includes(this.query().toLocaleLowerCase());
+  }));
+  readonly selectedDossier = computed(() => this.visible().find(item => item.id === this.selectedId()) ?? null);
   readonly api = inject(ApiService);
   readonly openMissions = output<void>();
   readonly openReviews = output<void>();

@@ -18,6 +18,7 @@ export interface Mission {
   createdAt: string;
   updatedAt: string;
   title?: string;
+  input?: Data;
 }
 export interface Task {
   id: string;

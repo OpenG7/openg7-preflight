@@ -14,8 +14,10 @@
             "outputPath": "dist/admin-web",
             "index": "src/index.html",
             "browser": "src/main.ts",
+            "polyfills": ["@angular/localize/init"],
             "tsConfig": "tsconfig.app.json",
-            "styles": ["src/styles.css"]
+            "styles": ["src/styles.css", "src/radiance.css"],
+            "assets": [{"glob":"**/*","input":"src/assets","output":"assets"}]
           },
           "configurations": {
             "production": {

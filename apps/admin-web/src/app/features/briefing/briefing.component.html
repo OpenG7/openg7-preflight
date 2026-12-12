@@ -22,41 +22,20 @@
 @if (data(); as briefing) {
   <div class="section-meta"><span>ÉTAT ACTUEL PERSISTÉ</span><span>{{fromBeginning(briefing.since) ? 'Depuis le démarrage' : ('Changements depuis le ' + (briefing.since | date:'dd/MM/yyyy HH:mm'))}}</span></div>
   <section class="metric-grid" aria-label="Indicateurs du briefing">
-    <article class="metric-card cyan"><span class="metric-icon" aria-hidden="true">◈</span><span class="metric-label">Missions suivies</span><strong>{{count('total')}}</strong><span class="metric-foot">{{briefing.countsSince?.received ?? 0}} nouvelles sur la période observée</span></article>
-    <article class="metric-card gold-accent"><span class="metric-icon" aria-hidden="true">◇</span><span class="metric-label">Propositions prêtes</span><strong>{{count('proposalsReady')}}</strong><span class="metric-foot">à examiner dans l’application métier</span></article>
-    <article class="metric-card"><span class="metric-icon" aria-hidden="true">≋</span><span class="metric-label">En préparation</span><strong>{{count('running') + count('planning') + count('ready') + count('received')}}</strong><span class="metric-foot">traitements confiés aux workers</span></article>
-    <article class="metric-card amber"><span class="metric-icon" aria-hidden="true">!</span><span class="metric-label">À débloquer</span><strong>{{count('waiting_input') + count('waiting_dependency') + count('failed')}}</strong><span class="metric-foot">informations ou intervention requises</span></article>
+    <button type="button" class="metric-card cyan" (click)="queueFilter.set('all')"><app-icon class="metric-icon" name="radar"/><span class="metric-label">Missions suivies</span><strong>{{count('total')}}</strong><span class="metric-foot">{{briefing.countsSince?.received ?? 0}} nouvelles sur la période observée</span></button>
+    <button type="button" class="metric-card gold-accent" (click)="queueFilter.set('prepared')"><app-icon class="metric-icon" name="check"/><span class="metric-label">Propositions prêtes</span><strong>{{count('proposalsReady')}}</strong><span class="metric-foot">à examiner dans l’application métier</span></button>
+    <button type="button" class="metric-card" (click)="queueFilter.set('running')"><app-icon class="metric-icon" name="gear"/><span class="metric-label">En préparation</span><strong>{{count('running') + count('planning') + count('ready') + count('received')}}</strong><span class="metric-foot">traitements confiés aux workers</span></button>
+    <button type="button" class="metric-card amber" (click)="queueFilter.set('blocked')"><app-icon class="metric-icon" name="warning"/><span class="metric-label">À débloquer</span><strong>{{count('waiting_input') + count('waiting_dependency') + count('failed')}}</strong><span class="metric-foot">informations ou intervention requises</span></button>
   </section>
-  <div class="briefing-grid">
-    <section class="panel ready-panel">
-      <div class="panel-heading"><div><div class="eyebrow">VOTRE PROCHAINE DÉCISION</div><h2>Prêt pour votre examen</h2></div><span class="count-pill">{{briefing.proposals?.length ?? 0}}</span></div>
-      @if (briefing.proposals?.length) {
-        <div class="record-list">
-          @for (proposal of briefing.proposals; track proposal.id) {
-            <button type="button" class="record-row" (click)="openReviews.emit()"><span class="record-symbol gold-text" aria-hidden="true">◇</span><span class="record-content"><strong>{{proposal.source?.subjectId || proposal.missionId}}</strong><span>{{proposal.source?.application || 'Proposition préparée'}} · {{proposal.type || 'Examen'}}</span></span><span class="tag gold-tag">Proposée</span><span aria-hidden="true">↗</span></button>
-          }
-        </div>
-      } @else { <div class="empty-state"><span aria-hidden="true">◇</span><h3>Aucune proposition prête</h3><p>Les propositions apparaîtront après le traitement et les contrôles des missions.</p></div> }
-      <button type="button" class="panel-link" (click)="openReviews.emit()">Examiner les propositions et préparer des lots <span aria-hidden="true">→</span></button>
+  <div class="review-workspace" [class.has-selection]="selectedDossier()">
+    <section class="panel queue-panel">
+      <div class="panel-heading"><h2 i18n>File de travail</h2><span class="count-pill">{{visible().length}}</span></div>
+      <div class="queue-tools"><label><span i18n>Rechercher un dossier</span><input #search [value]="query()" (input)="query.set(search.value)" type="search"></label><label><span i18n>état de préparation</span><select #filter [value]="queueFilter()" (change)="queueFilter.set(filter.value)"><option value="all" i18n>Tous les dossiers</option><option value="prepared" i18n>Prêts pour revue</option><option value="running" i18n>En préparation</option><option value="blocked" i18n>À débloquer</option></select></label></div>
+      <div class="dossier-queue">@for (item of visible(); track item.id) { <button type="button" class="dossier-row" [class.current]="selectedId() === item.id" [attr.aria-pressed]="selectedId() === item.id" (click)="selectedId.set(item.id)"><span class="record-symbol" aria-hidden="true">▤</span><span class="record-content"><strong>{{dossierTitle(item)}}</strong><span>{{item.source?.application}}</span></span><span class="status" [attr.data-status]="item.status">{{item.status === 'prepared' ? 'Préparée' : label(item.status || '')}}</span><span aria-hidden="true">▤</span></button> } @empty { <p class="empty-state" i18n>Aucun dossier dans cette file.</p> }</div>
+      <button type="button" class="panel-link" (click)="openReviews.emit()" i18n>Propositions et préparation des lots →</button>
     </section>
-    <section class="panel">
-      <div class="panel-heading"><div><div class="eyebrow">ATTENTION HUMAINE</div><h2>Exceptions & blocages</h2></div><span class="count-pill">{{briefing.blocked?.length ?? 0}}</span></div>
-      @if (briefing.blocked?.length) {
-        <div class="record-list">@for (mission of briefing.blocked; track mission.id) { <button type="button" class="record-row" (click)="openMissions.emit()"><span class="record-symbol amber-text" aria-hidden="true">!</span><span class="record-content"><strong>{{mission.source.subjectId}}</strong><span>{{mission.source.application}}</span></span><span class="status" [attr.data-status]="mission.status">{{label(mission.status)}}</span></button> }</div>
-      } @else { <div class="empty-state"><span class="cyan-text" aria-hidden="true">✓</span><h3>Aucun blocage signalé</h3><p>Les missions qui nécessitent une intervention seront présentées ici.</p></div> }
-    </section>
-    <section class="panel">
-      <div class="panel-heading"><div><div class="eyebrow">TRAVAIL DU SYSTÈME</div><h2>Missions prioritaires</h2></div><button type="button" class="text-button" (click)="openMissions.emit()">Toutes les missions →</button></div>
-      @if (briefing.missions?.length) {
-        <div class="record-list">@for (mission of briefing.missions; track mission.id) { <button type="button" class="record-row" (click)="openMissions.emit()"><span class="record-symbol" aria-hidden="true">▤</span><span class="record-content"><strong>{{mission.source.subjectId}}</strong><span>{{mission.source.application}} · {{mission.workflow.type}}</span></span><span class="status" [attr.data-status]="mission.status">{{label(mission.status)}}</span></button> }</div>
-      } @else { <div class="empty-state"><h3>Le briefing commence avec une mission</h3><p>Soumettez une mission via l’API ou le script de démonstration. Les résultats affichés proviendront de PostgreSQL.</p></div> }
-    </section>
-    <section class="panel activity-panel">
-      <div class="panel-heading"><div><div class="eyebrow">TRAÇABILITÉ</div><h2>Activité récente</h2></div><span class="activity-light" aria-hidden="true"></span></div>
-      @if (briefing.recentActivity?.length) {
-        <ol class="activity-list" aria-label="Dix derniers événements de préparation">@for (activity of recentActivities(briefing.recentActivity); track $index) { <li><span class="activity-point" aria-hidden="true"></span><div><strong>{{activityText(activity)}}</strong><span>{{activityMission(activity)}}</span><time>{{activityTime(activity) | date:'dd/MM HH:mm:ss'}}</time></div></li> }</ol>
-      } @else { <div class="empty-state"><h3>Aucune activité sur cette période</h3><p>Le journal se remplit à chaque transition et intervention tracée.</p></div> }
-    </section>
+    <section class="panel dossier-panel">@if (selectedDossier(); as item) { <button type="button" class="button secondary mobile-return" (click)="selectedId.set('')" i18n>← Retour à la file</button><app-dossier [item]="item"/> } @else { <div class="empty-state" i18n>Sélectionnez un dossier pour examiner le travail préparé et ses preuves.</div> }</section>
   </div>
+  <details class="panel activity-trace"><summary i18n>Activité récente et traçabilité du briefing</summary><ol class="activity-list">@for (activity of recentActivities(briefing.recentActivity); track $index) { <li><div><strong>{{activityText(activity)}}</strong><span>{{activityMission(activity)}}</span><time>{{activityTime(activity) | date:'dd/MM HH:mm:ss'}}</time></div></li> }</ol></details>
   <div class="authority-note"><span aria-hidden="true">◎</span><p>Une proposition prête n’est pas une décision approuvée. L’application source conserve l’autorité métier.</p></div>
 }

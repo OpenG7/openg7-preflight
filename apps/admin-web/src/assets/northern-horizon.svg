@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 380" fill="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#125384"/><stop offset=".65" stop-color="#72b4c9"/><stop offset="1" stop-color="#ffd58a"/></linearGradient>
+    <radialGradient id="sun"><stop stop-color="#fff4cd"/><stop offset=".25" stop-color="#ffd58a" stop-opacity=".8"/><stop offset="1" stop-color="#ffd58a" stop-opacity="0"/></radialGradient>
+    <linearGradient id="mountain" x2="0" y2="1"><stop stop-color="#497c9b"/><stop offset="1" stop-color="#0b2c48"/></linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1800v380H0z"/>
+  <ellipse cx="1000" cy="135" rx="380" ry="270" fill="url(#sun)"/>
+  <circle cx="1000" cy="135" r="24" fill="#fff5d0"/>
+  <path fill="#82b3c9" d="m0 205 130-130 100 72L355 30l160 156L660 82l200 150 155-55 140 50 170-164 150 110 150-138 175 155 100-60v250H0z"/>
+  <path fill="url(#mountain)" d="m0 170 130-95 100 150L355 30l160 230L660 82l150 220 205-70 140 30 170-199 150 230 150-258 175 235 100-80v190H0z"/>
+  <path fill="#d6e9ed" fill-opacity=".85" d="m355 30-75 115 60-35 23 34 19-29 50 27zm305 52-49 73 43-21 29 26 16-22 25 29zm665-19-66 77 58-25 34 43 18-22 28 40zm1500-28-60 103 52-23 22 32 25-25 29 23z"/>
+  <path fill="#092943" d="m0 264 190-62 160 75 160-25 240 92 280-24 250 25 180-84 160 20 180-90v189H0z"/>
+  <path stroke="#ffd58a" stroke-opacity=".45" stroke-width="2" d="m600 347 400-12 370 15m-635 17 265-14 210 12"/>
+</svg>
