@@ -1,11 +1,18 @@
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ApiService } from '../../core/api.service';
 import { Batch, Data, Page, Proposal, json } from '../../core/models';
 import { QualityEvaluationComponent } from './quality-evaluation.component';
 
-@Component({selector: 'app-review', standalone: true, imports: [DatePipe, QualityEvaluationComponent], templateUrl: './review.component.html'})
+import { DossierComponent, dossierTitle } from './dossier.component';
+
+@Component({selector: 'app-review', standalone: true, imports: [DatePipe, QualityEvaluationComponent, DossierComponent], templateUrl: './review.component.html'})
 export class ReviewComponent {
+  readonly focusedId = signal('');
+  readonly query = signal('');
+  readonly dossierTitle = dossierTitle;
+  readonly visible = computed(() => this.proposals().filter(p => `${dossierTitle(p)} ${p.source?.application} ${p.source?.subjectId} ${p.id} ${p.missionId}`.toLocaleLowerCase().includes(this.query().toLocaleLowerCase())));
+  readonly focused = computed(() => this.visible().find(p => p.id === this.focusedId()) ?? null);
   readonly api = inject(ApiService);
   readonly proposals = signal<Proposal[]>([]);
   readonly batches = signal<Batch[]>([]);
@@ -29,6 +36,7 @@ export class ReviewComponent {
     } catch (error) { this.error.set(this.api.message(error)); }
     finally { this.loading.set(false); }
   }
+  newSet(): Set<string> { return new Set<string>(); }
   toggle(id: string): void { this.selected.update(current => { const next = new Set(current); next.has(id) ? next.delete(id) : next.add(id); return next; }); }
   isReady(proposal: Proposal): boolean { return proposal.status === 'prepared'; }
   async createBatch(): Promise<void> {

@@ -40,12 +40,13 @@ test('real API, durable worker, both workflows, briefing, inspection and version
   await page.getByRole('button', { name: 'Missions', exact: true }).click();
   await page.getByLabel('Recherche', { exact: true }).fill(prepared[0]!.subject);
   await page.getByRole('button', { name: 'Rechercher', exact: true }).click();
-  await page.getByRole('button', { name: prepared[0]!.subject, exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Résultats & provenance' })).toBeVisible();
-  await expect(page.getByText('Simulation déterministe', { exact: true })).toBeVisible();
+  await page.locator(`[data-mission-id="${prepared[0]!.missionId}"]`).click();
+  await expect(page.getByRole('heading', { name: 'Résultats des contrôles' })).toBeVisible();
+  await expect(page.getByText('Simulation explicite · résultat de démonstration', { exact: true })).toBeVisible();
+  await page.getByText('Consulter le contenu préparé par l’IA', { exact: true }).click();
   await expect(page.locator('.draft-content')).toContainText('Brouillon de démonstration');
   await page.getByRole('button', { name: 'Propositions & lots', exact: true }).click();
-  for (const proposal of prepared.slice(0, 2)) await page.getByRole('checkbox', { name: `Sélectionner la proposition ${proposal.proposalId}`, exact: true }).check();
+  for (const proposal of prepared.slice(0, 2)) await page.locator(`.proposal-queue-row:has(button[data-proposal-id="${proposal.proposalId}"]) input[type=checkbox]`).check();
   await page.getByRole('button', { name: 'Préparer un lot · 2', exact: true }).click();
   await expect(page.getByText('SÉLECTION VERSIONNÉE · V1')).toBeVisible();
   page.once('dialog', dialog => { void dialog.accept(); });

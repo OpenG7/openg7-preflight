@@ -19,7 +19,9 @@ test('human can read, evaluate, reload saved feedback and inspect the quality re
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto('/');
   await page.getByRole('button',{name:'Propositions & lots',exact:true}).click();
-  const card = page.locator('.proposal-card').filter({hasText:subject});
+  await page.getByLabel('Rechercher dans cette page').fill(subject);
+  await page.locator('.dossier-row').first().click();
+  const card = page.locator('.dossier-panel');
   await card.getByRole('button',{name:'Lire et évaluer le contenu'}).click();
   await expect(card.getByRole('region',{name:'Contenu à évaluer'})).toContainText('Synthetic quality review');
   await card.getByLabel('Exactitude des faits').selectOption({label:'4 / 5'});
@@ -36,6 +38,8 @@ test('human can read, evaluate, reload saved feedback and inspect the quality re
   await expect(card.getByText('Votre évaluation est enregistrée',{exact:false})).toBeVisible();
   await page.reload();
   await page.getByRole('button',{name:'Propositions & lots',exact:true}).click();
+  await page.getByLabel('Rechercher dans cette page').fill(subject);
+  await page.locator('.dossier-row').first().click();
   await card.getByRole('button',{name:'Lire et évaluer le contenu'}).click();
   await expect(card.getByText('Synthetic feedback: useful draft with minor tone edits.',{exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Qualité & satisfaction',exact:true}).click();

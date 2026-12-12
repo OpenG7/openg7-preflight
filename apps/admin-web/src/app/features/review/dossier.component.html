@@ -1,0 +1,30 @@
+<article class="dossier-body">
+  <header class="dossier-heading">
+    <span class="source-emblem"><app-icon [name]="sourceIcon()"/></span>
+    <div class="min-w-0"><div class="eyebrow" i18n>DOSSIER OPÉRATIONNEL</div><h2 class="dossier-title">{{title()}}</h2>
+      <p class="dossier-meta">{{item().source?.application}} · {{detail()?.mission?.workflow?.type || proposal()?.['type'] || ''}}</p>
+    </div>
+    <span class="status" [attr.data-status]="item().status">{{item().status === 'prepared' ? 'Préparée' : label(item().status || '')}}</span>
+  </header>
+  <div class="dossier-versions"><span class="tag"><span i18n>Version source</span> {{item().source?.version}}</span>@if (detail(); as evidence) { <span class="tag">v{{evidence.mission.workflow.version}}</span> }<span>{{provenance()?.['provider'] || 'Moteur non documenté'}}</span></div>
+  @if (provenance()?.['simulated'] === true) { <p class="human-attention" i18n>Simulation explicite · résultat de démonstration</p> }
+  <section class="dossier-summary"><h3 i18n>Résumé de la mission</h3><p>{{draft()?.['summary'] || summary()}}</p></section>
+  @if (loading()) { <p role="status" i18n>Chargement des preuves de préparation…</p> }
+  @if (error()) { <div class="alert error" role="alert">{{error()}} <button type="button" (click)="load()" i18n>Réessayer</button></div> }
+  <h3 class="cycle-heading" i18n>Cycle de préparation</h3>
+  <ol class="preparation-cycle">
+    @for (step of steps(); track step.title) { <li [attr.data-state]="step.state"><span class="cycle-point" aria-hidden="true">{{step.state === 'succeeded' ? '✓' : step.state === 'attention' || step.state === 'failed' ? '!' : '○'}}</span><strong>{{step.title}}</strong><small>{{stateLabel(step.state)}}</small></li> }
+  </ol>
+  <div class="review-findings">
+    <section class="control-findings" [class.checks-passed]="checks().length > 0 && passed() === checks().length">
+      <h3 class="inline-actions"><app-icon name="check"/><span i18n>Résultats des contrôles</span></h3><p>{{passed()}} / {{checks().length}} <span i18n>contrôles réussis documentés</span></p>
+      @for (check of checks(); track $index) { <div class="check-row" [attr.data-state]="check['passed'] === true ? 'succeeded' : check['passed'] === false ? 'failed' : 'unknown'"><strong>{{checkName(check['kind'])}}</strong><span>{{check['passed'] === true ? 'Réussi' : check['passed'] === false ? 'Échec' : 'Non documenté'}}</span></div> }
+      @if (!checks().length) { <p i18n>Aucun résultat de contrôle disponible.</p> }
+    </section>
+    @if (anomalies().length) { <section class="human-attention"><h3 class="inline-actions"><app-icon name="warning"/><span i18n>Attention humaine requise</span></h3><ul>@for (anomaly of anomalies(); track $index) { <li>{{anomaly}}</li> }</ul><p i18n>Un jugement est requis dans l’application source. Cette exception ne constitue pas une décision métier.</p></section> }
+  </div>
+  <section class="dossier-section"><h3 i18n>Conditions de confirmation</h3><ul>@for (condition of conditions(); track $index) { <li>{{condition}}</li> } @empty { <li i18n>Conditions non documentées.</li> }</ul><p i18n>L’application source conserve l’autorité et doit vérifier les droits, la version et l’état avant toute décision.</p></section>
+  <p class="source-guidance" i18n>Intervenez dans l’application responsable indiquée ci-dessus. Aucun lien de destination n’est fourni par le contrat actuel.</p>
+  @if (draft(); as output) { <details class="prepared-content"><summary i18n>Consulter le contenu préparé par l’IA</summary><div class="draft-content"><h3>{{output['title']}}</h3><p class="draft-body">{{output['body']}}</p></div></details> }
+  <details class="technical-trace"><summary i18n>Trace technique · identifiants, versions et résultats</summary><button type="button" class="button secondary compact" (click)="copy()" i18n>Copier les données techniques</button>@if (copied()) { <p role="status" i18n>Données copiées.</p> } @if (copyError()) { <p role="alert" i18n>Copie indisponible. Sélectionnez les données ci-dessous.</p> }<pre>{{json({item:item(),detail:detail()})}}</pre></details>
+</article>

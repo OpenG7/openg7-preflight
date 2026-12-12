@@ -3,13 +3,20 @@ import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
 import { Detail, Mission, Page, Result as PreparationResult, json, label } from '../../core/models';
+import { DossierComponent, dossierTitle } from '../review/dossier.component';
+import { IconComponent } from '../../core/icon.component';
 
-@Component({selector: 'app-missions', standalone: true, imports: [DatePipe, FormsModule], templateUrl: './missions.component.html'})
+@Component({selector: 'app-missions', standalone: true, imports: [DatePipe, FormsModule, DossierComponent, IconComponent], templateUrl: './missions.component.html'})
 export class MissionsComponent {
   readonly api = inject(ApiService);
   readonly supervision = input(false);
   readonly data = signal<Page<Mission> | null>(null);
   readonly detail = signal<Detail | null>(null);
+  readonly selectedMission = signal<Mission | null>(null);
+  readonly dossierTitle = dossierTitle;
+  sourceIcon(application: string): string { return application === 'openg7-social' ? 'social' : application === 'funding-platform' ? 'funding' : 'folder'; }
+  quickFilter(status: string): void { this.status = status; void this.load(true); }
+  close(): void { ++this.detailRequest; this.selectedMission.set(null); this.detail.set(null); this.detailLoading.set(false); }
   readonly loading = signal(false);
   readonly detailLoading = signal(false);
   readonly busy = signal(false);
@@ -20,6 +27,7 @@ export class MissionsComponent {
   q = ''; application = ''; status = ''; page = 1; readonly pageSize = 15;
   inputJson = '{}';
   private request = 0;
+  private detailRequest = 0;
   constructor() { effect(() => { this.api.revision(); void this.load(); }); }
   async load(reset = false): Promise<void> {
     if (reset) this.page = 1;
@@ -31,10 +39,12 @@ export class MissionsComponent {
     finally { if (request === this.request) this.loading.set(false); }
   }
   async select(mission: Mission): Promise<void> {
+    const request = ++this.detailRequest;
+    this.selectedMission.set(mission);
     this.detailLoading.set(true); this.detailError.set(''); this.detail.set(null);
-    try { this.detail.set(await this.api.get<Detail>(`/missions/${encodeURIComponent(mission.id)}`)); }
-    catch (error) { this.detailError.set(this.api.message(error)); }
-    finally { this.detailLoading.set(false); }
+    try { const detail = await this.api.get<Detail>(`/missions/${encodeURIComponent(mission.id)}`); if (request === this.detailRequest) this.detail.set(detail); }
+    catch (error) { if (request === this.detailRequest) this.detailError.set(this.api.message(error)); }
+    finally { if (request === this.detailRequest) this.detailLoading.set(false); }
   }
   async navigate(direction: number): Promise<void> { this.page += direction; await this.load(); }
   async action(action: 'cancel' | 'retry' | 'input'): Promise<void> {

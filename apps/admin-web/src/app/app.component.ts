@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ApiService } from './core/api.service';
+import { IconComponent } from './core/icon.component';
 import { BriefingComponent } from './features/briefing/briefing.component';
 import { MissionsComponent } from './features/missions/missions.component';
 import { ReviewComponent } from './features/review/review.component';
@@ -11,16 +12,23 @@ import { QualityComponent } from './features/quality/quality.component';
 import { BrowserOidcClient, type BrowserOidcConfig } from './core/oidc-client';
 
 type View = 'briefing' | 'missions' | 'reviews' | 'quality' | 'supervision' | 'integrations' | 'policies' | 'repairs';
+function sceneryPreference(): boolean { try { return localStorage.getItem('preflight-scenery') !== 'off'; } catch { return true; } }
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [FormsModule, BriefingComponent, MissionsComponent, ReviewComponent, SettingsComponent, RepairsComponent, QualityComponent],
+  imports: [FormsModule, IconComponent, BriefingComponent, MissionsComponent, ReviewComponent, SettingsComponent, RepairsComponent, QualityComponent],
   templateUrl: './app.component.html',
 })
 export class AppComponent {
   readonly api = inject(ApiService);
   readonly active = signal<View>(typeof location !== 'undefined' && location.hash === '#repairs' ? 'repairs' : 'briefing');
   readonly authOpen = signal(false);
+  readonly scenery = signal(sceneryPreference());
+  toggleScenery(): void {
+    this.scenery.update(value => !value);
+    try { localStorage.setItem('preflight-scenery', this.scenery() ? 'on' : 'off'); } catch { /* Preference remains valid for this session. */ }
+  }
+  navIcon(id: string): string { return ({repairs:'tools',briefing:'layers',missions:'folder',reviews:'batch',quality:'star',supervision:'gear',integrations:'modules',policies:'shield'} as Record<string,string>)[id] || 'folder'; }
   readonly authError = signal('');
   readonly authBusy = signal(false);
   readonly reauthenticationRequired = signal<'mfa'|'password'|undefined>(undefined);
