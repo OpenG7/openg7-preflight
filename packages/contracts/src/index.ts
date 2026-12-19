@@ -66,6 +66,7 @@ export interface Provenance {
   simulated: boolean;
   generatedAt: string;
   inputVersion?: number;
+  /** Omitted when the selected provider's verified prices are unavailable. */
   estimatedCostUsd?: number;
   actualCostUsd?: number;
   inputTokens?: number;

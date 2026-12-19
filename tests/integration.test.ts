@@ -34,7 +34,7 @@ test('PostgreSQL durable engine: complete workflows, tenants, versions, batching
   const service=new PreflightService(pool);
   const boss=new PgBoss({connectionString:url,schema:bossSchema,monitorIntervalSeconds:1});
   try{
-    assert.deepEqual(await runMigrations(pool),['001_preflight.sql','002_batch_selection_history.sql','003_repair_cases.sql','004_quality_evaluations.sql']);assert.deepEqual(await runMigrations(pool),[]);
+    assert.deepEqual(await runMigrations(pool),['001_preflight.sql','002_batch_selection_history.sql','003_repair_cases.sql','004_quality_evaluations.sql','005_allow_unknown_quality_cost.sql']);assert.deepEqual(await runMigrations(pool),[]);
     await t.test('submission is persistent, transactional and idempotent even under concurrent reception',async()=>{
       const mission=input();const [a,b]=await Promise.all([service.submit(mission,scope),service.submit(mission,scope)]);
       assert.equal(a.mission.id,b.mission.id);assert.equal(Number(a.duplicate)+Number(b.duplicate),1);
@@ -279,6 +279,23 @@ test('PostgreSQL durable engine: complete workflows, tenants, versions, batching
       assert.equal(liveReport.responses,2);assert.equal(liveReport.evaluatedProposals,1);
       assert.equal(liveReport.groups[0]!.simulated,false);assert.equal(liveReport.groups[0]!.estimatedCostUsd,0.01);
       assert.equal((await quality.report({},scope)).groups.length,2);
+      const unpricedFixture:AiProvider={id:'fixture-unpriced',simulated:false,generate:async(raw)=>{
+        const result=await new MockAiProvider().generate(raw);
+        const provenance={...result.provenance,provider:'fixture-unpriced',model:'fixture-unpriced',simulated:false};
+        delete (provenance as Partial<typeof provenance>).estimatedCostUsd;
+        return {...result,provenance};
+      }};
+      const unpriced=await service.submit(input('social'),scope);
+      for(const key of ['inspect','policy','draft','verify','proposal']) {
+        const current=await service.detail(unpriced.mission.id,scope);
+        const task=current!.tasks.find(task=>task.key===key)!;
+        await processTask(pool,{taskId:task.id,tenantId:scope.tenantId,missionId:unpriced.mission.id,runRevision:1},unpricedFixture);
+      }
+      const unpricedProposal=(await service.detail(unpriced.mission.id,scope))!.proposals[0]!;
+      await quality.evaluate(unpricedProposal.id,{...feedback,requestId:randomUUID()},scope);
+      const unpricedReport=await quality.report({model:'fixture-unpriced'},scope);
+      assert.equal(unpricedReport.groups[0]!.estimatedCostUsd,null);
+      assert.equal((await service.briefing(scope)).metrics.estimatedCostUsd,null);
     });
     await t.test('list pagination and filters are server-side and unauthorized application is rejected',async()=>{
       const listed=await service.list(scope,{page:1,pageSize:2,application:'openg7-social'});assert.equal(listed.items.length,2);assert.ok(listed.total>=2);

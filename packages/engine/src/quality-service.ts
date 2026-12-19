@@ -59,14 +59,14 @@ export class QualityService {
         const provenance = draft.rows[0]?.provenance;
         if (!provenance || typeof provenance.provider !== 'string' || typeof provenance.model !== 'string' ||
             typeof provenance.simulated !== 'boolean' || provenance.inputVersion !== input.sourceVersion ||
-            !Number.isFinite(provenance.estimatedCostUsd) || provenance.estimatedCostUsd < 0)
+            (provenance.estimatedCostUsd !== undefined && (!Number.isFinite(provenance.estimatedCostUsd) || provenance.estimatedCostUsd < 0)))
           throw new DomainError('quality_provenance_invalid');
         const result = await client.query(`INSERT INTO quality_evaluations
           (id,tenant_id,mission_id,proposal_id,proposal_version,source_version,actor,request_id,input_hash,evaluation,source_application,workflow,provider,model,simulated,preparation_ms,estimated_cost_usd)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
           [randomUUID(), scope.tenantId, proposal.mission_id, proposalId, input.proposalVersion, input.sourceVersion,
             scope.subject, input.requestId, inputHash, input, proposal.source_application, proposal.workflow_type, provenance.provider, provenance.model,
-            provenance.simulated, Math.max(0, new Date(proposal.created_at).getTime() - new Date(proposal.mission_created_at).getTime()), provenance.estimatedCostUsd]);
+            provenance.simulated, Math.max(0, new Date(proposal.created_at).getTime() - new Date(proposal.mission_created_at).getTime()), provenance.estimatedCostUsd ?? null]);
         await audit(client, scope, 'quality.evaluated', proposalId);
         return {evaluation: dto(result.rows[0]!), duplicate: false};
       });
@@ -101,8 +101,9 @@ export class QualityService {
       ${qualityIssues.map(key => `count(*) FILTER(WHERE evaluation->'issues' ? '${key}')::int AS issue_${key}`).join(',')},
       (SELECT avg(d.preparation_ms) FROM (SELECT DISTINCT ON (proposal_id) proposal_id,preparation_ms FROM scoped s
         WHERE s.source_application=e.source_application AND s.workflow=e.workflow AND s.provider=e.provider AND s.model=e.model AND s.simulated=e.simulated) d)::float8 AS duration,
-      (SELECT sum(d.estimated_cost_usd) FROM (SELECT DISTINCT ON (proposal_id) proposal_id,estimated_cost_usd FROM scoped s
-        WHERE s.source_application=e.source_application AND s.workflow=e.workflow AND s.provider=e.provider AND s.model=e.model AND s.simulated=e.simulated) d)::float8 AS cost
+      (SELECT CASE WHEN bool_or(d.estimated_cost_usd IS NULL) THEN NULL ELSE sum(d.estimated_cost_usd) END
+        FROM (SELECT DISTINCT ON (proposal_id) proposal_id,estimated_cost_usd FROM scoped s
+          WHERE s.source_application=e.source_application AND s.workflow=e.workflow AND s.provider=e.provider AND s.model=e.model AND s.simulated=e.simulated) d)::float8 AS cost
       FROM scoped e GROUP BY source_application,workflow,provider,model,simulated ORDER BY source_application,workflow,provider,model,simulated`, args);
     await audit(this.pool, scope, 'quality.report');
     const groups = result.rows.map(row => ({
