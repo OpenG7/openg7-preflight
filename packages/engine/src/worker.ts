@@ -3,6 +3,7 @@ import type { Pool, PoolClient } from 'pg';
 import { PgBoss } from 'pg-boss';
 import { AiProviderError, aiTaskResultSchema, type AiProvider } from '../../ai/src/index.js';
 import { preparationOutputSchema } from '../../contracts/src/index.js';
+import { calendarProviderData, checkCalendarSelection } from './calendar.js';
 import { editorialProviderData, missingEditorialInformation, prepareEditorialProposal } from './editorial.js';
 import { missingInput, resolveWorkflow } from './workflows.js';
 import { DomainError, enqueue, event, hashInput, terminalStates, transaction, transition, type MissionRow, type ResultRow, type TaskRow } from './service.js';
@@ -92,9 +93,11 @@ async function execute(pool:Pool,claim:Claim,provider:AiProvider,signal:AbortSig
     return {output:{policy:definition.policy,preparationOnly:true,humanReviewRequired:true,externalPublicationAllowed:false,businessDecisionAllowed:false},provenance};
   }
   if(task.kind==='draft'){
-    const raw=await provider.generate({kind:definition.capability,data:editorialProviderData(mission.input),maxCostUsd:provider.simulated?0:claim.budget,timeoutMs:mission.constraints.timeoutMs},{signal});
+    const calendar = definition.capability === 'publication-calendar' ? calendarProviderData(mission.input['calendarContext']) : undefined;
+    const raw=await provider.generate({kind:definition.capability,data:calendar ?? editorialProviderData(mission.input),maxCostUsd:provider.simulated?0:claim.budget,timeoutMs:mission.constraints.timeoutMs},{signal});
     const parsed=aiTaskResultSchema.safeParse(raw);
     if(!parsed.success)throw new AiProviderError('provider_output_invalid');
+    if (calendar) checkCalendarSelection(calendar, parsed.data.output.body);
     if(parsed.data.provenance.simulated!==provider.simulated||parsed.data.provenance.provider!==provider.id)throw new AiProviderError('provider_provenance_invalid');
     const estimatedCostUsd=parsed.data.provenance.estimatedCostUsd;
     if(estimatedCostUsd!==undefined&&estimatedCostUsd>(provider.simulated?0:claim.budget)+1e-9)throw new AiProviderError('budget_exceeded');
