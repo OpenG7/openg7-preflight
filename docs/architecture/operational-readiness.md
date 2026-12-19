@@ -148,3 +148,11 @@ décrivent les échanges; les points ci-dessous suivent uniquement le travail re
   identités réelles de préproduction, doublons, pannes réseau, versions changées,
   permissions refusées, annulation, reprise et lots partiellement exclus.
   Critère : preuves de bout en bout avant d’annoncer Funding comme connectée.
+- [ ] **FUNDING-07 — Calendrier AI et convoyeurs éditoriaux.** Étudier la
+  [proposition pour OpenG7 Funding](../openg7-funding-convoyeurs-editoriaux.md)
+  en commençant par l’audit du calendrier actuel (phase 0). Préciser le rôle de
+  Preflight dans la préparation et l’évaluation des contenus pour les flux
+  continus et planifiés. L’audit doit aboutir à un plan progressif et à un
+  premier incrément proposé pour validation.
+  [Audit de phase 0 et premier incrément proposé](funding-07-calendrier-ai.md)
+  pour rétablir les dates admissibles avant de limiter les choix du modèle.
