@@ -114,6 +114,13 @@ permitted UTC options (opaque ID, feedId, timezone). The public schemas live in
 `packages/contracts/src/calendar.ts`. No personal contacts or payment data are
 needed. The existing draft envelope carries a JSON `body` with `selections`
 (itemId, optionId, reason); one permitted option must be chosen per item.
+An item can include `cadence` with `intervalMinutes` (1–1440), an immutable
+UTC `notBefore` and a nullable UTC `lastPublishedAt` for that destination.
+The engine restricts the provider to the earliest option at or after both
+the lower bound and the last publication plus the interval. Only the selected
+option and item ID reach the provider. Retries use the original snapshot.
+Items without a cadence retain the scheduled choices. The engine rejects
+unknown, missing, duplicated or substituted choices.
 Funding revalidates identifiers, availability and current source revisions.
 This result creates no reservation, approval or external publication. Mock results
 remain explicitly simulated. Live inference uses the existing opt-in, tenant

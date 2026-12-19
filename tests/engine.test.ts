@@ -3,7 +3,23 @@ import assert from 'node:assert/strict';
 import { assertTransition, hashInput, missingInput, planWorkflow, resolveWorkflow, validatePlan, workflows } from '../packages/engine/src/index.js';
 import { missionInputSchema } from '../packages/contracts/src/index.js';
 import { invalidInput } from '../packages/engine/src/workflows.js';
+import { calendarProviderData, checkCalendarSelection } from '../packages/engine/src/calendar.js';
 import { editorialProviderData, missingEditorialInformation, prepareEditorialProposal } from '../packages/engine/src/editorial.js';
+
+test('continuous calendar chooses the first allowed instant, keeps feed history private and rejects substitutions', () => {
+  const id='11111111-1111-4111-8111-111111111111';
+  const at=(minute:number)=>new Date(Date.UTC(2030,0,1,13,minute)).toISOString();
+  const options=[12,5,6].map(m=>({id:String(m),startsAt:at(m),feedId:'openg7:facebook',timezone:'UTC'}));
+  const cadence={intervalMinutes:6,lastPublishedAt:at(0),notBefore:at(2)};
+  const project=(minutes:number)=>calendarProviderData({items:[{id,options,cadence:{...cadence,intervalMinutes:minutes}}]});
+  assert.deepEqual(project(6), {calendarContext:{items:[{id,options:[options[2]]}]}});
+  assert.equal(project(7).calendarContext.items[0]?.options[0]?.id,'12');
+  assert.throws(()=>project(13));
+  const body=(optionId:string)=>JSON.stringify({selections:[{itemId:id,optionId,reason:'test'}]});
+  checkCalendarSelection(project(6),body('6'));
+  assert.throws(()=>checkCalendarSelection(project(6),body('12')));
+  assert.equal(calendarProviderData({items:[{id,options}]}).calendarContext.items[0]?.options.length,3);
+});
 
 test('workflow definitions share one DAG with independent checks and acyclic dependencies',()=>{
   for(const workflow of workflows){
