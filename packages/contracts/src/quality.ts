@@ -30,7 +30,7 @@ export interface QualityGroup {
   averages: Record<typeof qualityCriteria[number], number>;
   outcomes: Record<typeof qualityOutcomes[number], number>;
   issues: Record<typeof qualityIssues[number], number>;
-  easyUsePercent: number; averagePreparationMs: number; estimatedCostUsd: number;
+  easyUsePercent: number; averagePreparationMs: number; estimatedCostUsd: number | null;
 }
 export interface QualityReport {
   since: string; until: string; groups: QualityGroup[];

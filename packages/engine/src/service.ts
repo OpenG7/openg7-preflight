@@ -399,7 +399,7 @@ export class PreflightService {
       this.pool.query(`SELECT count(*) FILTER(WHERE t.status='failed')::int AS "failedTasks",count(*) FILTER(WHERE t.status IN ('ready','running','waiting_dependency','waiting_input'))::int AS "pendingTasks",
         coalesce(sum(t.attempts),0)::int AS attempts,avg(extract(epoch from(t.finished_at-t.started_at))*1000) FILTER(WHERE t.status='completed')::float8 AS "averageTaskDurationMs"
         FROM tasks t JOIN missions m ON m.tenant_id=t.tenant_id AND m.id=t.mission_id WHERE ${where}`,args),
-      this.pool.query(`SELECT coalesce(sum(m.reserved_cost_usd),0)::float8 AS "reservedCostUsd",coalesce((SELECT sum((r.provenance->>'estimatedCostUsd')::numeric) FROM results r JOIN missions m ON m.tenant_id=r.tenant_id AND m.id=r.mission_id WHERE ${where} AND r.kind='draft'),0)::float8 AS "estimatedCostUsd" FROM missions m WHERE ${where}`,args),
+      this.pool.query(`SELECT coalesce(sum(m.reserved_cost_usd),0)::float8 AS "reservedCostUsd",CASE WHEN EXISTS(SELECT 1 FROM results r JOIN missions m ON m.tenant_id=r.tenant_id AND m.id=r.mission_id WHERE ${where} AND r.kind='draft' AND NOT (r.provenance ? 'estimatedCostUsd')) THEN NULL ELSE coalesce((SELECT sum((r.provenance->>'estimatedCostUsd')::numeric) FROM results r JOIN missions m ON m.tenant_id=r.tenant_id AND m.id=r.mission_id WHERE ${where} AND r.kind='draft'),0)::float8 END AS "estimatedCostUsd" FROM missions m WHERE ${where}`,args),
     ]);
     await this.recordAccess(scope,'briefing.read');
     const items=missions.rows.map(missionDto);

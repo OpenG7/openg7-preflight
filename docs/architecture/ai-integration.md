@@ -32,12 +32,29 @@ Le model gateway et le runtime OpenG7 restent des ports futurs, sans API invent�
 `AI_PROVIDER=cohere` utilise Chat v2 avec JSON Schema et revalidation Zod,
 avec `AI_EXTERNAL_ENABLED=true` et `COHERE_API_KEY`.
 `COHERE_MODEL` vaut par defaut `command-a-plus-05-2026`.
+Pour le calendrier avec ce modèle, le worker active le [raisonnement
+avec un budget de jetons](https://docs.cohere.com/docs/reasoning). Command A+
+refuse sa désactivation avec une erreur HTTP 400. Le budget de raisonnement
+est limité au tiers de `AI_MAX_OUTPUT_TOKENS`, avec un maximum de 500 jetons
+sur les 1 500 par défaut. Cohere renvoie `body.selections` sous forme
+structurée. Après validation, le worker sérialise cet objet dans la chaîne
+`body` du contrat de préparation. Une réponse de calendrier interrompue
+par `MAX_TOKENS` produit `provider_output_limit`, les autres interruptions
+produisent `provider_response_incomplete`. Aucun fragment ne devient une proposition.
+Pour un échec HTTP du calendrier, le code `provider_http_<statut>` conserve
+uniquement le statut 4xx ou 5xx. Le corps de réponse reste privé et les règles
+de reprise sont inchangées.
 `COHERE_API_URL` accepte uniquement `https://api.cohere.com/v2/chat` pour
 ne pas transmettre la cle a une destination arbitraire.
 `COHERE_TIMEOUT_MS` vaut 60000 (1 a 120000 ms); le delai de mission reste prioritaire
-s'il est plus court. Les tarifs `AI_INPUT_PRICE_PER_MILLION` et
-`AI_OUTPUT_PRICE_PER_MILLION` sont obligatoires, avec zero explicite autorise
-pour une offre gratuite verifiee. Aucun appel reel n'est effectue par les tests.
+s'il est plus court. `COHERE_API_KEY_FILE` permet de monter la cle sous forme de
+secret fichier; il ne peut pas etre combine a `COHERE_API_KEY`. Les tarifs
+`AI_INPUT_PRICE_PER_MILLION` et `AI_OUTPUT_PRICE_PER_MILLION` sont facultatifs.
+Lorsqu'ils sont tous deux renseignes, le budget est reserve avant l'appel et le
+cout estime est calcule a partir des jetons. Sans les deux tarifs, l'inference
+continue, mais la provenance omet `estimatedCostUsd` et aucun plafond en dollars
+ne peut être vérifié. Les limites d'entrée, de jetons de sortie et de délai restent
+actives. Aucun appel reel n'est effectue par les tests.
 Les variables `CALENDAR_AI_*` ne sont pas utilisees : le calendrier partage
 le fournisseur commun. Le compose de production reste configure pour OpenAI.
 Contrats verifies : [Command A+](https://docs.cohere.com/docs/command-a-plus),
