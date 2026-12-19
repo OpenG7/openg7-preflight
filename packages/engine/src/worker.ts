@@ -96,7 +96,8 @@ async function execute(pool:Pool,claim:Claim,provider:AiProvider,signal:AbortSig
     const parsed=aiTaskResultSchema.safeParse(raw);
     if(!parsed.success)throw new AiProviderError('provider_output_invalid');
     if(parsed.data.provenance.simulated!==provider.simulated||parsed.data.provenance.provider!==provider.id)throw new AiProviderError('provider_provenance_invalid');
-    if(parsed.data.provenance.estimatedCostUsd>(provider.simulated?0:claim.budget)+1e-9)throw new AiProviderError('budget_exceeded');
+    const estimatedCostUsd=parsed.data.provenance.estimatedCostUsd;
+    if(estimatedCostUsd!==undefined&&estimatedCostUsd>(provider.simulated?0:claim.budget)+1e-9)throw new AiProviderError('budget_exceeded');
     // The public provenance binds the persisted mission input, not the minimized provider payload.
     const inputHash=createHash('sha256').update(JSON.stringify(mission.input)).digest('hex');
     return {output:parsed.data.output,provenance:{...parsed.data.provenance,inputHash,inputVersion:mission.source_version,reservedCostUsd:claim.budget}};
@@ -152,7 +153,7 @@ async function settle(pool:Pool,claim:Claim,result:Output):Promise<void>{
     if(result.proposal)await client.query(`INSERT INTO review_proposals(id,tenant_id,mission_id,type,risk,data) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(tenant_id,mission_id) DO NOTHING`,
       [randomUUID(),mission.tenant_id,mission.id,result.output['type'],result.output['risk'],result.proposal]);
     await client.query("UPDATE tasks SET status='completed',attempt_token=NULL,lease_until=NULL,error_code=NULL,finished_at=now(),updated_at=now() WHERE id=$1",[task.id]);
-    await event(client,current,'task.completed','worker',{taskId:task.id,kind:task.kind,attempt:task.attempts,estimatedCostUsd:result.provenance['estimatedCostUsd']??0});
+    await event(client,current,'task.completed','worker',{taskId:task.id,kind:task.kind,attempt:task.attempts,estimatedCostUsd:result.provenance['estimatedCostUsd']??null});
     await advance(client,current);
   });
 }
